@@ -33,7 +33,19 @@ class PastaArgs(unittest.TestCase):
         self.assertEqual(self.args_with_help("  --config-net\tConfigure tap"), sober.PASTA_ARGS)
 
 
-@unittest.skipUnless(sober.which("unshare") and Path("/proc/self/ns/user").exists(), "needs unshare")
+def _user_namespaces_allowed() -> bool:
+    """GitHub's Ubuntu 24.04 runners refuse them (AppArmor: "unshare: write failed /proc/self/uid_map")."""
+    exe = sober.which("unshare")
+    if not exe:
+        return False
+    try:
+        return subprocess.run([exe, "--user", f"--map-user={os.getuid()}", f"--map-group={os.getgid()}", "--net",
+                               "true"], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+@unittest.skipUnless(_user_namespaces_allowed(), "unprivileged user namespaces are not allowed here")
 class FailedPasta(unittest.TestCase):
     def test_pastas_own_reason_is_shown_and_nothing_is_left_running(self):
         with tempfile.TemporaryDirectory() as d:
@@ -47,8 +59,6 @@ class FailedPasta(unittest.TestCase):
                                    capture_output=True, text=True, timeout=20)
             except subprocess.TimeoutExpired:
                 self.fail("the wrapper kept running after pasta failed")
-            if "unshare failed" in r.stderr:
-                self.skipTest("user namespaces are not allowed here")
             self.assertEqual(r.returncode, 1)
             self.assertIn("pasta could not connect the network namespace: netns dir open: Permission denied",
                           r.stderr)
