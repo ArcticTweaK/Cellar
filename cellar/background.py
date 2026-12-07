@@ -422,6 +422,21 @@ def encode_png(bgrx: bytes, width: int, height: int) -> bytes:
             + chunk(b"IDAT", zlib.compress(bytes(rows), 6)) + chunk(b"IEND", b""))
 
 
+def grab_frame(screen: "Screen", timeout: float = 4.0) -> bytes:
+    """One raw picture (BGRX, W x H) of a background account's screen - picture-only connection, sends no input.
+    Raises when the screen can't be reached in time (camera sync reports it per account)."""
+    v = VNC(screen.vnc, timeout=timeout)
+    try:
+        v.request(False)
+        end = time.time() + timeout
+        while time.time() < end:
+            if v.read_update():
+                return bytes(v.fb)
+        raise TimeoutError(f"no picture in {timeout:.0f} s")
+    finally:
+        v.close()
+
+
 def grab_png(screen: "Screen", timeout: float = 4.0) -> Optional[bytes]:
     """One picture of a background account's screen (None if it can't be reached in time)."""
     v = None

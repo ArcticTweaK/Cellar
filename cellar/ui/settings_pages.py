@@ -758,7 +758,16 @@ reconnects each account to its own previous launch target. Bulk Edit's <b>Keep c
 background, all desktop or mixed, and leaves those choices alone until you choose a mode.</p>
 <p><b>Run in the background</b> in an account's settings also gives it its own invisible screen with its own
 mouse and keyboard: nothing shows on your desktop and nothing takes your focus. Right-click it &gt;
-<b>View screen</b> to watch it, control it, record a macro or take a screenshot (saved in Pictures/Cellar). Macros are plain text
+<b>View screen</b> to watch it, control it, record a macro or take a screenshot (saved in Pictures/Cellar). Hold the
+right mouse button and drag in the picture to turn its camera, as you would in the game.
+<b>Squad...</b> in that window makes your keys, clicks and camera go to other background accounts too
+(in squad mode the camera turns left / right only, at up to about 37° a second, so every account turns the same way),
+all at the same moment (for example to fight a boss with all of them). Stand them close together and facing
+the same way first; they drift apart while walking, so line them up again now and then. Stop squad, closing
+the window or clicking outside the picture lets go of every key on every account. <b>Sync cameras</b> (in squad
+mode) turns every squad account to face the way the one you watch faces, judged from their pictures - use it
+whenever their cameras drift apart; it works in any game with scenery.
+Macros are plain text
 (Macros tab) and run per account, so one account can farm while another does something else; <b>Export</b> /
 <b>Import</b> share them as .txt files. <b>Step by step</b> runs a macro one line at a time on the selected
 account (the line is highlighted; <b>Next step</b> or F10 does it) - the way to find out why a macro misses. Needs <tt>sway</tt> and <tt>wayvnc</tt>.</p>

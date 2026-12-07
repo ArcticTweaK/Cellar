@@ -136,7 +136,8 @@ class LiveMixin:
             v.raise_()
             v.activateWindow()
             return
-        v = ScreenViewer(self, inst, self.log, lambda: self.macros_page.load())
+        v = ScreenViewer(self, inst, self.log, lambda: self.macros_page.load(),
+                         peers=lambda: [i for i in self.launcher.alive_instances() if i.screen])
         v.setWindowIcon(self.model.icon_for(inst.account))     # its headshot in the title bar / task bar
         self.viewers[inst.account.id] = v
         v.show()

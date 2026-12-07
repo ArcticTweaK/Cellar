@@ -42,6 +42,11 @@ from .models import Account, AppSettings, LaunchSpec
 
 SOBER_ID = paths.SOBER_ID
 PASTA_ARGS = ["--config-net", "-t", "none", "-u", "none", "-T", "none", "-U", "none", "--no-map-gw", "-q"]
+# pasta attached by PID watches /proc/PID/ns to quit with the namespace. Fedora's SELinux policy for pasta
+# (passt-selinux) refuses that ("netns dir open: Permission denied, exiting" - bugs.passt.top bug 81), so every
+# isolated launch failed there with "pasta could not connect" (user report, 2026-12-07). NETNS_SCRIPT stops pasta
+# itself when the client ends (and stopping a client stops its whole scope), so the watch is not needed.
+NO_NETNS_QUIT = "--no-netns-quit"
 
 # Runs a command in its own user + network + IPC + time namespace - but in the normal PID namespace,
 # see the module docstring - and attaches pasta for internet access before the command starts.
@@ -52,23 +57,31 @@ shift 5
 pasta_args=
 while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do pasta_args="$pasta_args $1"; shift; done
 [ "$#" -gt 0 ] && shift
-rm -f "$ready" "$ready.pasta"
+rm -f "$ready" "$ready.pasta" "$ready.err"
 "$unshare_bin" --user --map-user="$uid" --map-group="$gid" --net --ipc --time --fork \
     sh -c 'while [ ! -e "$0" ]; do sleep 0.02; done; exec "$@"' "$ready" "$@" &
 child=$!
-trap 'kill "$child" 2>/dev/null' TERM INT HUP
+# unshare --fork blocks SIGTERM while it waits for its child, so "kill $child" alone never ended it: every failed
+# launch left unshare + the waiting loop below running (measured 2026-12-07). Stop its child; unshare then exits.
+stop_child() {
+    for c in $(cat "/proc/$child/task/$child/children" 2>/dev/null); do kill "$c" 2>/dev/null; done
+    kill "$child" 2>/dev/null
+}
+trap stop_child TERM INT HUP
 host_ns=$(readlink "/proc/$$/ns/net")
 i=0
 while :; do
     ns=$(readlink "/proc/$child/ns/net" 2>/dev/null) || { wait "$child"; exit $?; }
     [ "$ns" != "$host_ns" ] && break
     i=$((i + 1))
-    if [ "$i" -gt 1000 ]; then echo "cellar-netns: the network namespace did not appear" >&2; kill "$child"; exit 1; fi
+    if [ "$i" -gt 1000 ]; then echo "cellar-netns: the network namespace did not appear" >&2; stop_child; exit 1; fi
     sleep 0.01
 done
-if ! "$pasta_bin" $pasta_args -P "$ready.pasta" "$child"; then
-    echo "cellar-netns: pasta could not connect the network namespace" >&2; kill "$child"; exit 1
+if ! "$pasta_bin" $pasta_args -P "$ready.pasta" "$child" 2>"$ready.err"; then
+    echo "cellar-netns: pasta could not connect the network namespace: $(cat "$ready.err" 2>/dev/null)" >&2
+    rm -f "$ready.err"; stop_child; exit 1
 fi
+rm -f "$ready.err"
 touch "$ready"
 wait "$child"; rc=$?
 [ -s "$ready.pasta" ] && kill "$(cat "$ready.pasta")" 2>/dev/null
@@ -559,6 +572,21 @@ def _urlencode(s: str) -> str:
     return quote(s, safe="")
 
 
+def pasta_args() -> List[str]:
+    """PASTA_ARGS, plus --no-netns-quit when this pasta knows it (asked once: an old pasta would refuse it)."""
+    if "pasta_quit" not in _cache:
+        known = False
+        exe = which("pasta")
+        if exe:
+            try:
+                r = subprocess.run([exe, "--help"], capture_output=True, text=True, timeout=5)
+                known = NO_NETNS_QUIT in (r.stdout + r.stderr)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        _cache["pasta_quit"] = known
+    return PASTA_ARGS + ([NO_NETNS_QUIT] if _cache["pasta_quit"] else [])
+
+
 def build_uri(ticket: str, launch_ms: int, pl_url: str, tracker: int) -> str:
     return ("roblox-player:1+launchmode:play+gameinfo:" + ticket + "+launchtime:" + str(launch_ms)
             + "+placelauncherurl:" + _urlencode(pl_url) + "+browsertrackerid:" + str(tracker)
@@ -585,7 +613,7 @@ def build_command(uri: str, a: Account, isolated: bool,
         argv = [which("env") or "env", *inner,
                 which("sh") or "sh", "-c", NETNS_SCRIPT, "cellar-netns", str(rt / ".netns-ready"),
                 str(os.getuid()), str(os.getgid()), which("unshare") or "unshare", which("pasta") or "pasta",
-                *PASTA_ARGS, "--", *sober]
+                *pasta_args(), "--", *sober]
     else:
         argv = sober
     # Own systemd scope per client: one handle to stop everything it started and to put

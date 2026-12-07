@@ -202,6 +202,17 @@ the real running app was ~450 MB after hours.
 - [ ] 🔬 **S** Invisible screen size per account (540p) - macros use 1280x720 coordinates, would need scaling
 - [x] **M** Per-account audio: Mute alts, Mute / Unmute, per-account volume (PipeWire pw-dump + wpctl, by cgroup)
 - [x] **S** Macro library: import / export macros as files, share with friends
+- [x] **M** Mouse look in the viewer: right-drag turns a background account's camera (2026-12-05; measured lock
+      form, 1.2° per pair, ~37°/s at most - tools/squad_test.py `--phases look`). Squad mode only since
+      2026-12-06: with one account the right-drag goes through as it is again (the user steered better that way)
+- [x] **M** **Squad mode** (2026-12-05): the viewer's keys, clicks and camera go to several background accounts at
+      once (Squad... button, opt-in with a warning; every key let go on stop / focus lost / close)
+- [x] **M** Sync cameras (2026-12-05): squad accounts turned onto the watched account's heading from their pictures
+      (cellar/camsync.py; no game memory, any game with scenery). Needed: one alt turned ~36% more right than left
+      (1-px lock point), so cameras crept apart in fights
+- [ ] 🔬 **S** Up / down mouse look (not measured yet)
+- [ ] **M** Squad regroup: line the squad up again (they drift ~15-20 studs a minute and turn by slightly
+      different amounts)
 
 ## 6. Performance and resources
 

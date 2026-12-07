@@ -189,7 +189,18 @@ shows whether the saved choices are all background, all desktop, or mixed; choos
 **Run in the background** (Edit account) also gives the account its own
 invisible 1280×720 screen instead: a headless `sway` that only its Sober draws on, shared over a private
 `wayvnc` socket. Right-click the account > **View screen** to watch it, control it, or **record a macro** - the
-mouse position you see there is what `move` / `click` use.
+mouse position you see there is what `move` / `click` use. Hold the right mouse button and drag in the picture to
+turn its camera, as you would in the game.
+
+**Squad...** in the same window sends your keys, clicks and camera to other background accounts too, all at
+the same moment - for example to fight a boss with all of them. They copy you from where they stand, so start
+them close together facing the same way; they drift apart while walking (about 15-20 studs a minute). Stop
+squad, closing the window or clicking outside the picture lets go of every key on every account. In squad mode
+a right-drag turns the cameras left / right only, at up to about 37° a second (Sober locks the pointer, so Cellar
+sends the small back-and-forth moves that turn every account the same way).
+**Sync cameras** (shown in squad mode) compares each squad account's picture with the one you watch and turns
+it until they face the same way - press it whenever their cameras drift apart. It reads only the pictures, so
+it works in any game with scenery.
 
 Macros (Macros tab) are one step per line:
 

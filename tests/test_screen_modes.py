@@ -47,6 +47,19 @@ class BulkScreenModes(unittest.TestCase):
                 self.assertEqual([a.background for a in accs], [target, target])
                 self.assertEqual(accs[0].group, 'keep this')
 
+    def test_quality_alt_settings_turns_full_quality_off_for_every_account(self):
+        # the bug: "Alt settings" was already showing, so choosing it ticked nothing and OK changed nothing
+        accs = [Account(username=f'fake{n}', full_quality=full) for n, full in enumerate((True, False, True))]
+        d = dialogs.BulkEditDialog(None, accs)
+        self.addCleanup(self.dispose, d)
+        self.assertIsNone(d.full.currentData())
+        self.assertIn('2 full quality, 1 alt settings', d.full.currentText())
+        d.apply(accs)
+        self.assertEqual([a.full_quality for a in accs], [True, False, True])     # Keep current: unchanged
+        d.full.setCurrentIndex(d.full.findData(False))
+        d.apply(accs)
+        self.assertEqual([a.full_quality for a in accs], [False, False, False])
+
     def test_cancel_does_not_apply_screen_choice(self):
         d, accs = self.dialog([True, True])
         d.bg.setCurrentIndex(d.bg.findData(False))
