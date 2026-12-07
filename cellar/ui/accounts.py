@@ -119,6 +119,18 @@ class AccountsMixin:
         m.addAction("Stop", lambda: bg(lambda: [self.launcher.stop_account(a, self.log) for a in sel],
                                       done=lambda _: self.update_running())).setEnabled(
                                           any(a.id in self.model.running for a in sel))
+        sm = m.addMenu("Screen mode")
+        sm.addAction("For the next launch").setEnabled(False)
+        modes = {a.background for a in sel}
+        for label, on in (("Desktop windows", False), ("Background screens", True)):
+            act = sm.addAction(label, lambda on=on: self.set_screen_mode(sel, on))
+            act.setCheckable(True)
+            act.setChecked(modes == {on})
+            act.setEnabled(not self.launching)
+        sm.addSeparator()
+        sm.addAction("Apply saved mode now (restart clients)",
+                     lambda: self.restart_screen_modes(sel)).setEnabled(
+                         not self.launching and bool(self.screen_mode_pending(sel)))
         bm = m.addMenu(f"Bring accounts to {leader.name}'s server")
         others = [a for a in sel if a is not leader]
         if others:
@@ -225,6 +237,42 @@ class AccountsMixin:
             a.color = key
         store.save_accounts()
         self.refresh_accounts()
+
+    def screen_mode_pending(self, accs: List[Account]):
+        """Compare the saved choice with actual screens, not just the account's Background flag."""
+        return [i for a in accs if store.find_by_id(a.id) is a and a.id in self.model.running
+                for i in self.launcher.instances_of(a)
+                if not i.user_closed and bool(i.screen) != a.background]
+
+    def offer_screen_mode_restart(self, accs: List[Account]):
+        pending = self.screen_mode_pending(accs)
+        if pending:
+            self.toast(f"Screen mode saved. Restart {len(pending)} running client(s) to apply it; they will reconnect.",
+                       action=("Restart now", lambda: self.restart_screen_modes(accs)))
+        else:
+            self.toast("Screen mode saved for the next launch.")
+
+    def set_screen_mode(self, accs: List[Account], on: bool):
+        if self.launching:
+            self.toast("Wait for the current launch to finish before changing screen mode.")
+            return
+        accs = [a for a in accs if store.find_by_id(a.id) is a]
+        if not accs:
+            return
+        if on and not store.settings.multi_instance:
+            warn(self, "Background screens", "Turn on Multi-instance in Settings before using background screens.")
+            return
+        old = [a.background for a in accs]
+        for a in accs:
+            a.background = on
+        if not store.save_accounts():
+            for a, value in zip(accs, old):
+                a.background = value
+            warn(self, "Screen mode", "Could not save screen mode. Your previous settings have been kept. See the log.")
+            return
+        self.refresh_accounts(select={a.id for a in accs})
+        self.log(f"Saved {'background screens' if on else 'desktop windows'} for {len(accs)} account(s).")
+        self.offer_screen_mode_restart(accs)
 
     def restore_backup(self):
         from .dialogs import RestoreBackupDialog
@@ -469,20 +517,24 @@ class AccountsMixin:
         sel = self.selected_accounts()
         if not sel:
             return
-        if len(sel) == 1:
-            d = EditAccountDialog(self, sel[0])
-            if d.exec():
-                changed = d.apply()
-                store.save_accounts()
-                self.refresh_accounts()
-                if changed:
-                    self.add_cookies([sel[0].cookie])
-        else:
-            d = BulkEditDialog(self, sel)
-            if d.exec():
-                d.apply(sel)
-                store.save_accounts()
-                self.refresh_accounts()
+        old_modes = [a.background for a in sel]
+        single = len(sel) == 1
+        d = EditAccountDialog(self, sel[0]) if single else BulkEditDialog(self, sel)
+        if not d.exec():
+            return
+        changed_cookie = d.apply() if single else d.apply(sel)
+        saved = store.save_accounts()
+        changed_mode = old_modes != [a.background for a in sel]
+        if changed_mode and not saved:
+            for a, value in zip(sel, old_modes):
+                a.background = value
+            warn(self, "Screen mode", "Could not save screen mode. Your previous screen settings have been kept. "
+                 "See the log.")
+        self.refresh_accounts()
+        if changed_mode and saved:
+            self.offer_screen_mode_restart(sel)
+        if changed_cookie and saved:
+            self.add_cookies([sel[0].cookie])
 
     def remove_selected(self):
         sel = self.selected_accounts()

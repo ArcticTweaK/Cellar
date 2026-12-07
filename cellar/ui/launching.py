@@ -8,6 +8,7 @@ from typing import List, Optional
 
 
 from .. import api, playlink, sessions, sober, specs, store, usage, util, webhook
+from ..launcher import again_spec
 from ..models import Account, GameEntry, Instance, LaunchSpec
 from .common import ask, bg, ui, warn
 from .dialogs import PlayLinkDialog
@@ -173,7 +174,28 @@ class LaunchMixin:
             return
         self.start_launch(sel, LaunchSpec(kind="Job", place_id=place_id, job_id=job), allow_saved=False)
 
-    def start_launch(self, accs: List[Account], fixed: Optional[LaunchSpec] = None, allow_saved: bool = True):
+    def restart_screen_modes(self, accs: List[Account]):
+        if self.launching:
+            self.toast("Wait for the current launch to finish before restarting clients.")
+            return
+        targets, restart = {}, []
+        for inst in self.screen_mode_pending(accs):
+            a = inst.account
+            spec = again_spec(inst).copy()
+            if not (spec.place_id or spec.follow_user_id):
+                self.log(f"[{a.name}] choose a game on the Launch tab and relaunch to apply its screen mode.")
+                continue
+            if a.id not in targets:
+                restart.append(a)
+                targets[a.id] = spec
+        if restart:
+            # Each client returns to its own launch target, even when the Launch tab points somewhere else.
+            self.start_launch(restart, fixed=targets[restart[0].id], allow_saved=False, targets=targets)
+        else:
+            self.toast("No running clients can be switched here. Choose a game and relaunch from the Launch tab.")
+
+    def start_launch(self, accs: List[Account], fixed: Optional[LaunchSpec] = None, allow_saved: bool = True,
+                     targets: Optional[dict] = None):
         if not accs:
             self.log("Select one or more accounts first.")
             return
@@ -194,16 +216,21 @@ class LaunchMixin:
                 spec = specs.resolve_form(form, accs[0], self.log)
             if spec is None:
                 return
-            self.run_sequence(accs, spec, allow_saved, cancel)
+            if targets is None:
+                self.run_sequence(accs, spec, allow_saved, cancel)
+            else:
+                self.run_sequence(accs, spec, allow_saved, cancel, targets=targets)
 
         bg(work, done=lambda _: self.set_launching(False), err=lambda _: self.set_launching(False))
 
-    def run_sequence(self, accs: List[Account], spec: LaunchSpec, allow_saved: bool, cancel: threading.Event):
+    def run_sequence(self, accs: List[Account], spec: LaunchSpec, allow_saved: bool, cancel: threading.Event,
+                     targets: Optional[dict] = None):
         """Worker thread."""
         s = store.settings
         q = self.launch_page.queue
-        ui(lambda: q.start(accs, spec, allow_saved))
-        self.log(f"Launching {len(accs)} account(s): {spec.describe()}")
+        ui(lambda: q.start(accs, spec, allow_saved, targets=targets))
+        where = "their previous games" if targets is not None else spec.describe()
+        self.log(f"Launching {len(accs)} account(s): {where}")
         if spec.place_id:
             pid = spec.place_id
             ui(lambda: self.add_recent(pid))
@@ -218,8 +245,8 @@ class LaunchMixin:
                 last.append(m)
                 self.log(m)
             self.launcher.breaker_clear(a)
-            own = specs.saved_spec(a) if allow_saved and s.use_saved_per_account else None
-            per = (own or spec).copy()
+            own = specs.saved_spec(a) if targets is None and allow_saved and s.use_saved_per_account else None
+            per = (targets[a.id] if targets is not None else own or spec).copy()
             if per.kind == "Private" and per.share_code and not per.link_code:
                 if not specs.resolve_saved_share(a, per, logf, save=own is not None):
                     failed += 1
@@ -241,7 +268,7 @@ class LaunchMixin:
                                                 if failed else ""))
         started = len(accs) - failed
         text = (f"Launched {started} of {len(accs)} account(s)" if failed else f"Launched {len(accs)} account(s)") \
-            + f": {spec.describe()}."
+            + f": {where}."
         if not cancel.is_set():
             ui(lambda: self.desktop_notify("done" if not failed else "crash", text))
         if not cancel.is_set() and s.webhook_batch:

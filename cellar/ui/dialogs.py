@@ -229,7 +229,7 @@ class BulkEditDialog(Dialog):
         super().__init__(parent)
         self.setWindowTitle(f"Edit {len(accs)} accounts")
         f = QFormLayout(self)
-        f.addRow(hint("Only the ticked fields are changed."))
+        f.addRow(hint("Tick a field to change it. Screen mode has its own Keep current choice."))
         self.c_group, self.group = QCheckBox("Group"), QComboBox()
         self.group.setEditable(True)
         self.group.addItem("")
@@ -242,10 +242,15 @@ class BulkEditDialog(Dialog):
         f.addRow(self.c_game, self.game)
         self.c_fps, self.fps = QCheckBox("FPS cap"), spin(0, 1000, 0, special="use the global FPS cap")
         f.addRow(self.c_fps, self.fps)
-        self.c_bg, self.bg = QCheckBox("Background"), QComboBox()
-        self.bg.addItem("Run on an invisible screen", True)
-        self.bg.addItem("Normal window", False)
-        f.addRow(self.c_bg, self.bg)
+        self.bg = QComboBox()
+        backgrounds = sum(a.background for a in accs)
+        current = ("all background" if backgrounds == len(accs) else "all desktop" if not backgrounds
+                   else f"{backgrounds} background, {len(accs) - backgrounds} desktop")
+        self.bg.addItem(f"Keep current settings ({current})", None)
+        self.bg.addItem("Background screens", True)
+        self.bg.addItem("Desktop windows", False)
+        self.bg.setToolTip("Changes the next launch. Running clients keep their current screen until restarted.")
+        f.addRow("Screen mode", self.bg)
         self.c_full, self.full = QCheckBox("Quality"), QComboBox()
         self.full.addItem("Alt settings (FPS cap + graphics preset)", False)
         self.full.addItem("Full quality (like my main)", True)
@@ -259,7 +264,7 @@ class BulkEditDialog(Dialog):
         self.group.currentTextChanged.connect(lambda *_: self.c_group.setChecked(True))
         self.game.textChanged.connect(lambda *_: self.c_game.setChecked(True))
         self.fps.valueChanged.connect(lambda *_: self.c_fps.setChecked(True))
-        for c, w in ((self.c_color, self.color), (self.c_bg, self.bg), (self.c_full, self.full),
+        for c, w in ((self.c_color, self.color), (self.c_full, self.full),
                      (self.c_macro, self.macro)):
             w.currentIndexChanged.connect(lambda *_, c=c: c.setChecked(True))
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -281,7 +286,7 @@ class BulkEditDialog(Dialog):
                 a.saved_job_id = ""
             if self.c_fps.isChecked():
                 a.fps_cap = self.fps.value()
-            if self.c_bg.isChecked():
+            if self.bg.currentData() is not None:
                 a.background = bool(self.bg.currentData())
             if self.c_full.isChecked():
                 a.full_quality = bool(self.full.currentData())

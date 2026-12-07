@@ -37,7 +37,7 @@ from cellar.ui import dialogs, launch_pages, main_window  # noqa: E402
 from cellar.models import LaunchSpec  # noqa: E402
 from cellar.ui import common  # noqa: E402
 from cellar.ui.common import _icon_buttons, init_threading  # noqa: E402
-from cellar.ui.dialogs import EditAccountDialog, GamePicker, PasteDialog, TextDialog  # noqa: E402
+from cellar.ui.dialogs import BulkEditDialog, EditAccountDialog, GamePicker, PasteDialog, TextDialog  # noqa: E402
 from cellar.ui.launch_pages import HistoryDialog  # noqa: E402
 from cellar.ui.palette import Palette  # noqa: E402
 
@@ -127,7 +127,8 @@ def run(w, rounds: int):
                 yield
             for make in (lambda: GamePicker(w, None),
                          lambda: TextDialog(w, "Details", "text " * 500), lambda: PasteDialog(w, "Paste", "hint"),
-                         lambda: EditAccountDialog(w, store.accounts[1]), lambda: HistoryDialog(w),
+                         lambda: EditAccountDialog(w, store.accounts[1]),
+                         lambda: BulkEditDialog(w, store.accounts[:4]), lambda: HistoryDialog(w),
                          lambda: Palette(w)):
                 closing(lambda: make().exec())
                 yield

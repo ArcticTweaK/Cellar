@@ -906,6 +906,7 @@ class LaunchQueue(QWidget):
         self.rows = {}              # account id -> (item, state, reason)
         self.accs = []
         self.spec, self.allow_saved = None, True
+        self.targets = None
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 6, 0, 0)
         top = QHBoxLayout()
@@ -924,9 +925,10 @@ class LaunchQueue(QWidget):
         v.addWidget(self.list)
         self.setVisible(False)
 
-    def start(self, accs, spec, allow_saved):
+    def start(self, accs, spec, allow_saved, targets=None):
         from PySide6.QtWidgets import QListWidgetItem
         self.accs, self.spec, self.allow_saved = list(accs), spec, allow_saved
+        self.targets = {key: sp.copy() for key, sp in targets.items()} if targets is not None else None
         self.list.clear()
         self.rows = {}
         for a in accs:
@@ -977,4 +979,8 @@ class LaunchQueue(QWidget):
     def _retry(self):
         failed = [a for a in self.accs if self.rows.get(a.id, [None, ""])[1] == "fail"]
         if failed and self.spec is not None:
-            self.mw.start_launch(failed, fixed=self.spec, allow_saved=self.allow_saved)
+            if self.targets is None:
+                self.mw.start_launch(failed, fixed=self.spec, allow_saved=self.allow_saved)
+            else:
+                self.mw.start_launch(failed, fixed=self.spec, allow_saved=False,
+                                     targets={a.id: self.targets[a.id].copy() for a in failed})

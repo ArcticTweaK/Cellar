@@ -751,7 +751,12 @@ Your accounts' own profiles are set in the <b>Performance</b> tab.</p>
 first. The account Sober was using is added to Cellar if it is not there yet, so you can switch back.</p>
 
 <h3>Background mode and macros</h3>
-<p>Tick <b>Run in the background</b> in an account's settings and it gets its own invisible screen with its own
+<p>Select accounts and right-click &gt; <b>Screen mode</b> &gt; <b>Background screens</b> or <b>Desktop windows</b>
+to change them together. The check mark is the saved choice for the next launch. Running games stay open until
+you choose <b>Restart now</b>, or <b>Apply saved mode now (restart clients)</b> in the same menu. Restarting
+reconnects each account to its own previous launch target. Bulk Edit's <b>Keep current settings</b> shows all
+background, all desktop or mixed, and leaves those choices alone until you choose a mode.</p>
+<p><b>Run in the background</b> in an account's settings also gives it its own invisible screen with its own
 mouse and keyboard: nothing shows on your desktop and nothing takes your focus. Right-click it &gt;
 <b>View screen</b> to watch it, control it, record a macro or take a screenshot (saved in Pictures/Cellar). Macros are plain text
 (Macros tab) and run per account, so one account can farm while another does something else; <b>Export</b> /

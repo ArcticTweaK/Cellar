@@ -90,6 +90,9 @@ the real running app was ~450 MB after hours.
 
 ## Release-readiness audit — 2026-11-28
 
+- [x] Bulk Edit distinguishes keeping screen modes unchanged from explicitly choosing Desktop windows or
+      Background screens, and displays uniform/mixed saved settings. Right-click Screen mode changes all selected
+      accounts together, with an optional restart that preserves each account's own launch target (including retries).
 - [x] Launch controls (right-click, account-list button, Launch tab) distinguish stopped, running, and mixed
       selections; update automatically when a client closes, and disable duplicate launches during a batch.
 - [x] Empty launch requests return a helpful message instead of failing in the worker.

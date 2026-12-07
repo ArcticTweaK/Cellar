@@ -179,7 +179,14 @@ In Cellar: **Settings > System check > Copy report** (your cookies are removed),
 <summary><b>Background mode and macros</b></summary>
 
 Linux desktops (Wayland) never let one program type into another program's window, so a normal Roblox window
-only gets input while you have it focused. **Run in the background** (Edit account) gives the account its own
+only gets input while you have it focused. Select one or more accounts and right-click > **Screen mode** >
+**Background screens** to give each account its own invisible screen; choose **Desktop windows** to switch back.
+The check mark shows the saved mode for the next launch. Running games stay open until you choose **Restart now**
+or **Apply saved mode now (restart clients)** in the same menu. Restarting reconnects each account to its own
+previous launch target, rather than the game currently on the Launch tab. In bulk Edit, **Keep current settings**
+shows whether the saved choices are all background, all desktop, or mixed; choosing a mode changes everyone selected.
+
+**Run in the background** (Edit account) also gives the account its own
 invisible 1280×720 screen instead: a headless `sway` that only its Sober draws on, shared over a private
 `wayvnc` socket. Right-click the account > **View screen** to watch it, control it, or **record a macro** - the
 mouse position you see there is what `move` / `click` use.

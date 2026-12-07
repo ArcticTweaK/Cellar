@@ -7,7 +7,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint
 from PySide6.QtWidgets import QApplication
 
 from cellar import store, util
-from cellar.models import Account, AppSettings
+from cellar.models import Account, AppSettings, Instance, LaunchSpec
 from cellar.ui import accounts, common, main_window
 
 
@@ -81,6 +81,130 @@ class LaunchControls(unittest.TestCase):
         with mock.patch.object(self.w.launcher, 'alive_instances', return_value=[]):
             self.w.update_running()
         self.assertEqual(self.w.account_launch.text(), 'Launch')
+
+    def test_screen_mode_save_offers_restart_without_interrupting_clients(self):
+        for n, a in enumerate(self.accs):
+            a.background = True
+            self.w.launcher.instances.append(Instance(account=a, screen=object(),
+                                                     spec=LaunchSpec(place_id=100 + n)))
+        self.w.model.running = {a.id for a in self.accs}
+        with mock.patch.object(store, 'save_accounts', return_value=True), \
+                mock.patch.object(self.w, 'toast') as toast, \
+                mock.patch.object(self.w, 'start_launch') as launch:
+            self.w.set_screen_mode(self.accs, False)
+            self.assertTrue(all(not a.background for a in self.accs))
+            launch.assert_not_called()
+            label, callback = toast.call_args.kwargs['action']
+            self.assertEqual(label, 'Restart now')
+            callback()
+        args, kwargs = launch.call_args
+        self.assertEqual(args[0], self.accs)
+        self.assertFalse(kwargs['allow_saved'])
+        self.assertEqual([kwargs['targets'][a.id].place_id for a in self.accs], [100, 101])
+
+    def test_screen_mode_save_failure_restores_each_accounts_previous_choice(self):
+        self.accs[0].background = True
+        with mock.patch.object(store, 'save_accounts', return_value=False), \
+                mock.patch.object(accounts, 'warn') as warn, mock.patch.object(self.w, 'toast') as toast:
+            self.w.set_screen_mode(self.accs, False)
+        self.assertEqual([a.background for a in self.accs], [True, False])
+        warn.assert_called_once()
+        toast.assert_not_called()
+
+    def test_screen_mode_pending_excludes_offline_matching_and_stopped_clients(self):
+        a, b = self.accs
+        a.background = b.background = True
+        i = Instance(account=a, screen=None, spec=LaunchSpec(place_id=100))
+        self.w.launcher.instances = [i, Instance(account=b, screen=None)]
+        self.w.model.running = {a.id}
+        self.assertEqual(self.w.screen_mode_pending(self.accs), [i])
+        i.user_closed = True
+        self.assertEqual(self.w.screen_mode_pending(self.accs), [])
+        i.user_closed, i.screen = False, object()
+        self.assertEqual(self.w.screen_mode_pending(self.accs), [])
+
+    def test_screen_mode_menu_shows_mixed_saved_values_and_restart_action(self):
+        self.accs[0].background = True
+        self.w.select_accounts(self.accs)
+        with mock.patch.object(accounts, 'popup') as popup:
+            self.w.context_menu(QPoint())
+            menu = popup.call_args.args[0]
+            sm = next(a.menu() for a in menu.actions() if a.text() == 'Screen mode')
+            self.assertEqual([a.isChecked() for a in sm.actions() if a.isCheckable()], [False, False])
+            self.assertFalse(sm.actions()[-1].isEnabled())
+            menu.deleteLater()
+
+    def test_screen_mode_menu_actions_choose_the_named_mode(self):
+        with mock.patch.object(accounts, 'popup') as popup, \
+                mock.patch.object(self.w, 'set_screen_mode') as choose:
+            self.w.context_menu(QPoint())
+            menu = popup.call_args.args[0]
+            sm = next(a.menu() for a in menu.actions() if a.text() == 'Screen mode')
+            choices = [a for a in sm.actions() if a.isCheckable()]
+            choices[0].trigger()
+            self.assertIs(choose.call_args.args[1], False)
+            choices[1].trigger()
+            self.assertIs(choose.call_args.args[1], True)
+            menu.deleteLater()
+
+    def test_screen_mode_change_refuses_during_launch_and_without_multi_instance(self):
+        with mock.patch.object(store, 'save_accounts') as save, mock.patch.object(self.w, 'toast'), \
+                mock.patch.object(accounts, 'warn') as warn:
+            self.w.launching = True
+            self.w.set_screen_mode(self.accs, True)
+            self.w.launching = False
+            store.settings.multi_instance = False
+            self.w.set_screen_mode(self.accs, True)
+        save.assert_not_called()
+        warn.assert_called_once()
+
+    def test_retry_screen_mode_restart_keeps_failed_accounts_own_target(self):
+        a, b = self.accs
+        targets = {a.id: LaunchSpec(place_id=100), b.id: LaunchSpec(kind='Private', place_id=200, link_code='fake')}
+        queue = self.w.launch_page.queue
+        queue.start(self.accs, targets[a.id], False, targets=targets)
+        queue.set(a, 'ok')
+        queue.set(b, 'fail', 'test')
+        queue.finish(False)
+        with mock.patch.object(self.w, 'start_launch') as launch:
+            queue._retry()
+        self.assertEqual(launch.call_args.args[0], [b])
+        self.assertEqual(set(launch.call_args.kwargs['targets']), {b.id})
+        self.assertEqual(launch.call_args.kwargs['targets'][b.id].link_code, 'fake')
+
+    def test_bulk_edit_offers_restart_only_after_saving_changed_mode(self):
+        self.w.select_accounts(self.accs)
+        for a in self.accs:
+            a.background = True
+
+        def edit(accs):
+            for a in accs:
+                a.background = False
+
+        with mock.patch.object(accounts, 'BulkEditDialog') as dialog, \
+                mock.patch.object(store, 'save_accounts', return_value=True), \
+                mock.patch.object(self.w, 'offer_screen_mode_restart') as offer:
+            dialog.return_value.exec.return_value = True
+            dialog.return_value.apply.side_effect = edit
+            self.w.edit_selected()
+        offer.assert_called_once_with(self.accs)
+
+    def test_bulk_edit_failed_save_does_not_offer_restart_or_keep_new_mode(self):
+        self.w.select_accounts(self.accs)
+
+        def edit(accs):
+            for a in accs:
+                a.background = True
+
+        with mock.patch.object(accounts, 'BulkEditDialog') as dialog, \
+                mock.patch.object(store, 'save_accounts', return_value=False), \
+                mock.patch.object(accounts, 'warn'), \
+                mock.patch.object(self.w, 'offer_screen_mode_restart') as offer:
+            dialog.return_value.exec.return_value = True
+            dialog.return_value.apply.side_effect = edit
+            self.w.edit_selected()
+        offer.assert_not_called()
+        self.assertTrue(all(not a.background for a in self.accs))
 
 
 class ActionNames(unittest.TestCase):
