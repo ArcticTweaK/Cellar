@@ -56,6 +56,15 @@ def _load_launch(a: Account):
         return None, True
 
 
+def macro_to_keep(i: Instance) -> str:
+    """The saved macro running on a client that is about to be relaunched or to rejoin: it starts again once the
+    client is back (a kick used to end the farm quietly). Test runs and step-by-step runs are not kept."""
+    m = i.macro
+    if not (m and m.running and m.on_step is None):
+        return ""
+    return m.name if any(x.name == m.name for x in store.settings.macros) else ""
+
+
 def again_spec(i: Instance, kicked: bool = False) -> LaunchSpec:
     """Where a client that closed or was kicked goes back to: what it was launched with, else (nothing known) the
     place its Roblox log says it was in. Kicked out of one particular server: that game, not the same server."""
@@ -257,7 +266,7 @@ class Launcher:
                 continue
             spec, isolated = _load_launch(a)
             inst = Instance(account=a, tracker=tracker, launch_pid=0, pid=pid, started=time.time() - 300,
-                            spec=spec or LaunchSpec(), isolated=isolated)
+                            spec=spec or LaunchSpec(), isolated=isolated, out_since=time.time())
             if a.background:
                 inst.screen = _running_screen(a)
             with self.lock:
@@ -282,13 +291,15 @@ class Launcher:
         # same shape as Roblox Account Manager: 6 digits (100000-174999) + 6 digits (100000-899999)
         return int(f"{random.randint(100000, 174999)}{random.randint(100000, 899999)}")
 
-    def launch(self, a: Account, spec: LaunchSpec, logf: LogF) -> bool:
+    def launch(self, a: Account, spec: LaunchSpec, logf: LogF, macro: str = "") -> bool:
+        """macro: start this saved macro once it is in (instead of the account's own auto-start macro) - the one
+        that ran before a relaunch / rejoin."""
         lock = self._account_locks.setdefault(a.id, threading.Lock())
         if not lock.acquire(blocking=False):
             logf(f"[{a.name}] is already being launched.")
             return False
         try:
-            return self._launch(a, spec, logf)
+            return self._launch(a, spec, logf, macro)
         except Exception as ex:
             log.error("launch", ex)
             logf(f"[{a.name}] unexpected error: {ex}")
@@ -296,7 +307,7 @@ class Launcher:
         finally:
             lock.release()
 
-    def _launch(self, a: Account, spec: LaunchSpec, logf: LogF) -> bool:
+    def _launch(self, a: Account, spec: LaunchSpec, logf: LogF, macro: str = "") -> bool:
         s = store.settings
         who = f"[{a.name}] "
         if not a.cookie:
@@ -396,7 +407,7 @@ class Launcher:
             return False
 
         inst = Instance(account=a, tracker=a.tracker_id, launch_pid=proc.pid, started=time.time(),
-                        spec=spec.copy(), isolated=isolated, unit=unit, screen=screen)
+                        spec=spec.copy(), isolated=isolated, unit=unit, screen=screen, out_since=time.time())
         with self.lock:
             self.instances.append(inst)
         _save_launch(a, spec, isolated)
@@ -430,12 +441,12 @@ class Launcher:
             sober.stop(inst.launch_pid, inst.tracker, unit=inst.unit)
             self._remove(inst)
             return False
-        if screen and a.auto_macro:
+        if screen and (macro or a.auto_macro):
             # give the game time to load in before the first input
-            def later():
+            def later(name=macro or a.auto_macro):
                 time.sleep(25)
-                if inst in self.snapshot() and not inst.macro:
-                    self.start_macro(inst, a.auto_macro, logf)
+                if inst in self.snapshot() and not (inst.macro and inst.macro.running):
+                    self.start_macro(inst, name, logf)
             threading.Thread(target=later, daemon=True).start()
         # CPU priority / RAM limit are for alts: a window marked Full quality (your main) keeps the defaults
         if not a.full_quality and (s.priority != "Normal" or s.ram_cap_mb > 0):
@@ -506,7 +517,10 @@ class Launcher:
         for i in alive:
             for ev in events.get(i.tracker, []):
                 who = f"[{i.account.name}]"
+                if ev.kind in ("left", "disconnected"):
+                    i.out_since = i.out_since or time.time()
                 if ev.kind == "joined":
+                    i.out_since, i.alerted = 0.0, ""
                     first = not i.place_id
                     if ev.job_id != i.job_id:
                         self.on_join(i, ev.place_id, ev.job_id, ev.ts)
@@ -533,14 +547,59 @@ class Launcher:
                     same = ev.reason in (0, 277, 279) and ev.job_id and ev.place_id
                     spec = (LaunchSpec(kind="Job", place_id=ev.place_id, job_id=ev.job_id) if same
                             else again_spec(i, kicked=True))
-                    logf(text + (" Rejoining the same server..." if same else " Rejoining..."))
+                    keep = macro_to_keep(i)
+                    logf(text + (" Rejoining the same server..." if same else " Rejoining...")
+                         + (f" Macro '{keep}' starts again once it is back in." if keep else ""))
                     self.breaker_record(i.account)
                     self.stop_instance(i)           # user_closed: the watcher must not relaunch it a second time
                     time.sleep(2)
-                    relaunched = self.launch(i.account, spec, logf)
+                    relaunched = self.launch(i.account, spec, logf, keep)
                     if relaunched and s.webhook_relaunch:
                         webhook.send("Client rejoined", f"{i.account.name} rejoined after: {ev.describe()}.",
                                      webhook.YELLOW)
+
+    # ------------------------------------------------------------ farm health
+    def health_tick(self, logf: LogF, now: Optional[float] = None) -> List[tuple]:
+        """Once a minute on a worker: clients that need a look. Returns [(instance, kind, text)], each trouble once
+        (it is reported again only after it cleared). kind: "idle" = not in a game for alert_idle_min minutes (the
+        Roblox log saw no join, or it left / was dropped and did not come back); "still" = a background screen's
+        picture has not changed for alert_still_min minutes (Roblox hangs with the last frame on screen, while
+        the process looks alive to the watcher). Frozen clients (on purpose) and ones still starting are skipped."""
+        s = store.settings
+        now = now or time.time()
+        out = []
+        for i in self.alive_instances():
+            if i.user_closed or i.frozen or not i.pid:
+                continue
+            if s.alert_idle_min > 0 and i.out_since and now - i.out_since >= s.alert_idle_min * 60:
+                if i.alerted != "idle":
+                    i.alerted = "idle"
+                    out.append((i, "idle", f"has not been in a game for {int((now - i.out_since) // 60)} min "
+                                           "(Sober is on its home screen or an error message)."))
+            elif i.alerted == "idle":
+                i.alerted = ""
+            # out of a game the home screen stands still anyway (the idle alert covers that)
+            if s.alert_still_min <= 0 or not i.screen or i.out_since:
+                i.still_hash = ""
+                continue
+            h = background.picture_hash(i.screen)
+            if not h:
+                continue
+            if h != i.still_hash:
+                i.still_hash, i.still_since = h, now
+                if i.alerted == "still":
+                    i.alerted = ""
+            elif now - i.still_since >= s.alert_still_min * 60 and i.alerted != "still":
+                i.alerted = "still"
+                out.append((i, "still", f"its screen has not changed for {int((now - i.still_since) // 60)} min - "
+                                        "Roblox may have frozen. View its screen to check."))
+        for i, kind, text in out:
+            logf(f"[{i.account.name}] {text}")
+            self.notify("farm", i, f"{i.account.name}: {text}")
+            if s.webhook_crash and webhook.enabled():
+                webhook.send("Needs a look", f"{i.account.name} — {text}", webhook.YELLOW,
+                             image=background.grab_png(i.screen) if s.webhook_screenshot and i.screen else None)
+        return out
 
     def apply_limits_all(self, logf: LogF) -> int:
         """CPU priority + RAM limit on every running alt. Windows marked Full quality (your main) are set back to
@@ -626,12 +685,14 @@ class Launcher:
             # Stop or account removal may happen while the network check is in flight.
             if d.user_closed or d not in self.snapshot():
                 continue
+            keep = macro_to_keep(d)
             self._remove(d)
             if not self.breaker_allows(d.account):
                 logf(f"Watcher: {d.account.name} keeps crashing - the crash breaker stopped relaunching it. Launch it yourself to try again.")
                 continue
-            logf(f"Watcher: relaunching {d.account.name}...")
-            relaunched = self.launch(d.account, again_spec(d), logf)
+            logf(f"Watcher: relaunching {d.account.name}..."
+                 + (f" Macro '{keep}' starts again once it is back in." if keep else ""))
+            relaunched = self.launch(d.account, again_spec(d), logf, keep)
             gave_up = self.breaker_record(d.account)
             if relaunched and s.webhook_relaunch:
                 webhook.send("Client relaunched", f"{d.account.name} was brought back by the watcher.", webhook.YELLOW)

@@ -11,8 +11,9 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLin
                                QPushButton, QSplitter, QTextEdit, QVBoxLayout, QWidget)
 
 from .. import macros, store, theme
-from ..models import Macro
-from .common import btn, hint, ui
+from ..models import Macro, MacroSchedule
+from .common import btn, group, hint, ui
+from .schedules import ScheduleBox
 
 
 _OPS = {"tap", "down", "up", "key", "type", "click", "rclick", "move", "mdown", "mup", "rmdown", "rmup",
@@ -148,7 +149,20 @@ class MacrosPage(QWidget):
         split.addWidget(right)
         split.setSizes([220, 700])
         v.addWidget(split, 1)
+        g, f = group("Schedules")
+        f.addRow(hint("Run a macro on some background accounts at a time of day, and stop it later if you like. "
+                      "Cellar has to be running - in the tray is enough."))
+        self.sched = ScheduleBox(True, self._new_schedule)
+        f.addRow(self.sched)
+        v.addWidget(g)
         self.load()
+
+    def _new_schedule(self):
+        if not store.settings.macros:
+            self.mw.toast("Save a macro first - a schedule runs a macro.", "warn")
+            return None
+        m = self._current() or store.settings.macros[0]
+        return MacroSchedule(macro=m.name, accounts=[a.id for a in self.mw.selected_accounts() if a.background])
 
     # ---- list
     def load(self, select: str = ""):
@@ -271,22 +285,27 @@ class MacrosPage(QWidget):
         self.result.setText(theme.span("good", f"✓ OK - {_count(steps)} steps."))
         return True
 
-    def _save(self):
+    def _save(self) -> bool:
         m = self._current()
         if not m or not self._check():
-            return
+            return False
         name = self.name.text().strip() or m.name
         if name != m.name and any(x.name == name for x in store.settings.macros):
             self.result.setText("Another macro already has that name.")
-            return
+            return False
         for a in store.accounts:                    # keep auto-start links working after a rename
             if a.auto_macro == m.name:
                 a.auto_macro = name
+        for sc in store.settings.macro_schedules:   # and schedules
+            if sc.macro == m.name:
+                sc.macro = name
         m.name, m.loop, m.text = name, self.loop.isChecked(), self.text.toPlainText()
         store.save_settings()
         store.save_accounts()
+        self.sched.fill()
         self.load(name)
         self.result.setText("Saved.")
+        return True
 
     # ---- run
     def _targets(self):
@@ -297,9 +316,8 @@ class MacrosPage(QWidget):
 
     def _run(self):
         m = self._current()
-        if not m:
+        if not m or not self._save():       # a typo or a taken name: don't run the old saved text instead
             return
-        self._save()
         insts = self._targets()
         if not insts:
             self.mw.log("Select running background accounts first (Edit account > Run in the background, then launch).")

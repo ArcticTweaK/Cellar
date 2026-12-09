@@ -197,7 +197,12 @@ class Runner:
         return self.thread.is_alive()
 
     def _sleep(self, ms: float) -> bool:
-        return self._stop.wait(max(0.0, ms) / 1000.0)
+        """True = stopped. A long wait ends at the 'stop after' time: 'wait 60000' could hold keys for up to a
+        minute past it."""
+        sec = max(0.0, ms) / 1000.0
+        if self.deadline:
+            sec = min(sec, max(0.0, self.deadline - time.time()))
+        return self._stop.wait(sec) or self._expired()
 
     def _expired(self) -> bool:
         if self.deadline and time.time() >= self.deadline:

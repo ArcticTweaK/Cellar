@@ -40,7 +40,7 @@ can check exactly what it does.
 - **Cheap alts** - 30 FPS and the lowest graphics by default: about **0.17 CPU cores and 1 GB RAM** per alt.
   Your main keeps full quality (no FPS cap, CPU priority or RAM limit). **Freeze** pauses an alt; brief wake-ups
   reduce connection timeouts, but a frozen account can still disconnect.
-- **Screen wall** - live pictures of every background account in one window.
+- **Screen wall** - live pictures of every background account in one window; **Screenshot all** saves them all.
 
 ### 🎮 Launch in two clicks
 - **Your games** as tiles - recent games and your favourites. Click one, press the launch button; it says exactly
@@ -56,8 +56,11 @@ can check exactly what it does.
 - **Macros per account** - plain text or recorded, with `repeat` / `random` blocks and a **step-by-step** mode.
   One account farms while another does something else, and your own mouse stays yours.
 - **Kicks noticed in seconds** from Roblox's own log, with an automatic rejoin (the same server after a lost
-  connection), and **anti-AFK**.
-- **Presets and schedules** - save a whole setup and start it in one click, or every evening at 18:00.
+  connection) that starts the account's macro again, and **anti-AFK**.
+- **Farm health** - a notification when an account has been out of a game for a while, or its background screen
+  froze.
+- **Presets and schedules** - save a whole setup and start it in one click, or every evening at 18:00. Macros
+  get schedules too. **Launch the missing ones** starts only the accounts that are not running.
 - **Discord alerts** - kicks, crashes and finished launches; a kicked background account comes with a picture of
   its screen, showing Roblox's own message.
 
@@ -229,7 +232,10 @@ wait 18
 The editor colours the steps and underlines mistakes while you type. **Run once (test)** runs what is in the
 editor once without saving it; **Step by step** runs it one line at a time with the line highlighted. A looping
 macro needs at least one `wait` or `key` step. Each background account runs its own macro, and one can start by
-itself at launch (Edit account > Macro at launch).
+itself at launch (Edit account > Macro at launch). **Schedules** (Macros tab) run a macro on chosen background
+accounts at a time of day and stop it later. A macro that was running starts again after a relaunch or a rejoin.
+In View screen, untick **Control it** to only watch: it stays unticked for that account, so looking in on a
+macro never moves its mouse.
 </details>
 
 <details>

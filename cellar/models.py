@@ -305,6 +305,20 @@ class Schedule:
 
 
 @dataclass
+class MacroSchedule:
+    """Run a saved macro on some background accounts at a time of day, and stop it later - Macros tab >
+    Schedules. Same timing rules as Schedule (schedule.due)."""
+    macro: str = ""
+    accounts: List[str] = field(default_factory=list)      # account ids
+    start: str = "18:00"
+    stop: str = ""                  # "" = let it run (a looping macro runs until you stop it)
+    days: List[int] = field(default_factory=lambda: list(range(7)))
+    enabled: bool = True
+    last_start: str = ""
+    last_stop: str = ""
+
+
+@dataclass
 class Macro:
     name: str = ""
     text: str = ""              # macros.py step language
@@ -370,6 +384,7 @@ class AppSettings:
              "tap space\nwait 500\nkey left 300\nwait 20000-40000\n")])
     startup_preset: str = ""
     schedules: List[Schedule] = field(default_factory=list)
+    macro_schedules: List[MacroSchedule] = field(default_factory=list)
     preset_exact_servers: bool = False
     check_logins_at_startup: bool = True
     start_minimized_to_tray: bool = False
@@ -397,6 +412,9 @@ class AppSettings:
     notify_launch_done: bool = False
     notify_login_lost: bool = True
     notify_friends: bool = False    # a friend of the main account comes online / starts a game (checked every minute)
+    notify_farm: bool = True        # farm health: an account out of a game / a background screen that froze
+    alert_idle_min: int = 5         # farm health: not in a game for this long (0 = off)
+    alert_still_min: int = 10       # farm health: a background screen's picture unchanged this long (0 = off)
     webhook: bool = False
     webhook_url: str = ""
     webhook_crash: bool = True
@@ -428,3 +446,7 @@ class Instance:
     screen: Any = None          # background.Screen when it runs on an invisible screen
     macro: Any = None           # macros.Runner while a macro runs on it
     viewer_control: bool = True  # the screen viewer's 'Control it' as you last left it for this client
+    out_since: float = 0.0      # not in a game since (0 = in one) - from the Roblox log; farm health alerts
+    still_hash: str = ""        # background screen picture at the last health check, and since when it is the same
+    still_since: float = 0.0
+    alerted: str = ""           # the farm health alert already sent for the current trouble ("idle" / "still")

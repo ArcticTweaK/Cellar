@@ -10,7 +10,7 @@ from typing import List, Optional
 from .. import api, playlink, sessions, sober, specs, store, usage, util, webhook
 from ..launcher import again_spec
 from ..models import Account, GameEntry, Instance, LaunchSpec
-from .common import ask, bg, ui, warn
+from .common import ask, bg, choose, ui, warn
 from .dialogs import PlayLinkDialog
 from .widgets import _size
 
@@ -158,9 +158,30 @@ class LaunchMixin:
         if not accs:
             self.log("There are no accounts in the list.")
             return
+        missing = [a for a in accs if a.id not in self.model.running]
+        if len(missing) < len(accs):
+            # some already farm: relaunching them too would throw them out of their servers
+            if not missing:
+                self.log(f"All {len(accs)} listed accounts are running already.")
+                return
+            pick = choose(self, "Launch all listed",
+                          f"{len(accs) - len(missing)} of the {len(accs)} listed accounts are running already.",
+                          [f"Launch the {len(missing)} not running", f"Relaunch all {len(accs)}"])
+            if pick < 0:
+                return
+            self.start_launch(missing if pick == 0 else accs)
+            return
         if len(accs) > 3 and not ask(self, "Launch all", f"Launch all {len(accs)} listed accounts?"):
             return
         self.start_launch(accs)
+
+    def launch_missing(self, accs: List[Account], what: str = "") -> None:
+        """Starts the accounts of a group / the list that are not running (the ones running are left alone)."""
+        missing = [a for a in accs if a.id not in self.model.running]       # refreshed every second
+        if not missing:
+            self.log(f"Every account{' of ' + what if what else ''} is running already.")
+            return
+        self.start_launch(missing)
 
     def stop_launch(self):
         if self.cancel:

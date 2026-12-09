@@ -3,7 +3,7 @@
 import weakref
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, List, Optional
 
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QIcon
@@ -221,6 +221,18 @@ def vbox(parent: QWidget = None) -> QVBoxLayout:
 
 def ask(parent, title: str, text: str) -> bool:
     return QMessageBox.question(parent, title, text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
+
+
+def choose(parent, title: str, text: str, buttons: List[str]) -> int:
+    """A question with its own answers: the index of the button pressed (buttons[0] is the default), -1 = Cancel."""
+    box = QMessageBox(QMessageBox.Question, title, text, QMessageBox.NoButton, parent)
+    made = [box.addButton(b, QMessageBox.AcceptRole) for b in buttons]
+    box.addButton(QMessageBox.Cancel)
+    box.setDefaultButton(made[0])
+    box.exec()
+    hit = box.clickedButton()
+    box.deleteLater()           # a QMessageBox with a parent otherwise stays its child until Cellar quits
+    return made.index(hit) if hit in made else -1
 
 
 def info(parent, title: str, text: str) -> None:

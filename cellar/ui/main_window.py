@@ -264,7 +264,10 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
             tm.addAction("Show / hide", self.toggle_visible)
             tm.addAction("Launch selected", self.launch_selected)
             tm.addAction("Arrange windows", lambda: self.windows_page.arrange())
+            self._tray_missing = tm.addMenu("Launch the missing ones")
+            self._tray_missing.aboutToShow.connect(self._fill_tray_missing)
             tm.addAction("Screen wall", self.open_screen_wall)
+            tm.addAction("Screenshot all screens", self.screenshot_all)
             tm.addAction("Stop all", self.stop_all)
             tm.addSeparator()
             tm.addAction("Lock", self.lock)
@@ -283,12 +286,15 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         self.t_audio.start(5000)
         self.t_schedule = QTimer(self, timeout=self.schedule_tick)
         self.t_schedule.start(30000)
+        self.t_health = QTimer(self, timeout=self.health_tick)     # farm health alerts (once a minute)
+        self.t_health.start(60000)
+        self._health_busy = False
         self.t_friends = QTimer(self, timeout=self.friends_tick)
         self.t_friends.start(60000)
         self.t_logs = QTimer(self, timeout=self.log_tick)     # Roblox logs: joins and kicks within seconds
         self.t_logs.start(4000)
         self._logs_busy = False
-        self.launcher.notify = lambda kind, inst, text: ui(lambda: self.desktop_notify(kind, text))
+        self.launcher.notify = lambda kind, inst, text: ui(lambda: self.desktop_notify(kind, text, inst))
         self.launcher.on_join = lambda inst, place, job, ts: ui(lambda: self.joined(inst, place, job, ts))
         self.launcher.on_end = lambda inst, ts: ui(lambda: self.session_ended(inst, ts))
         self.t_updates = QTimer(self, timeout=lambda: (self.check_updates(), self.refresh_versions()))  # runs for days
@@ -390,6 +396,19 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         self.windows_page.preview.update()
         refresh_icons()
         self.log(f"Theme: {theme.current().name}.")
+
+    def _fill_tray_missing(self):
+        """Tray > Launch the missing ones: every account / each group, counting what is not running now."""
+        m = self._tray_missing
+        m.clear()
+        groups = [("every account", list(store.accounts))] + [
+            (f"group '{g}'", [a for a in store.accounts if a.group == g])
+            for g in sorted({a.group for a in store.accounts if a.group})]
+        for what, accs in groups:
+            n = sum(1 for a in accs if a.id not in self.model.running)
+            act = m.addAction(f"{what[0].upper() + what[1:]} ({n} not running)",
+                              lambda accs=accs, what=what: self.launch_missing(accs, what))
+            act.setEnabled(n > 0)
 
     def restart_timers(self):
         s = store.settings

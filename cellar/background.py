@@ -447,8 +447,8 @@ def grab_frame(screen: "Screen", timeout: float = 4.0) -> bytes:
         v.close()
 
 
-def grab_png(screen: "Screen", timeout: float = 4.0) -> Optional[bytes]:
-    """One picture of a background account's screen (None if it can't be reached in time)."""
+def _grab(screen: "Screen", make: Callable[["VNC"], object], what: str, timeout: float = 4.0):
+    """One full frame of a background account's screen, handed to make(vnc) (None if unreachable in time)."""
     v = None
     try:
         v = VNC(screen.vnc, timeout=timeout)
@@ -456,10 +456,22 @@ def grab_png(screen: "Screen", timeout: float = 4.0) -> Optional[bytes]:
         end = time.time() + timeout
         while time.time() < end:
             if v.read_update():
-                return v.png()
+                return make(v)
     except Exception as ex:
-        log.write(f"screenshot for Discord failed: {ex}")
+        log.write(f"{what} failed: {ex}")
     finally:
         if v:
             v.close()
     return None
+
+
+def grab_png(screen: "Screen", timeout: float = 4.0) -> Optional[bytes]:
+    """One picture of a background account's screen as PNG (None if it can't be reached in time)."""
+    return _grab(screen, lambda v: v.png(), "screenshot", timeout)
+
+
+def picture_hash(screen: "Screen") -> str:
+    """A fingerprint of what the screen shows now ("" if unreachable): the farm health check compares it minute to
+    minute - a Roblox that hung keeps its last frame, so the hash stops changing."""
+    import hashlib
+    return _grab(screen, lambda v: hashlib.blake2b(v.fb, digest_size=16).hexdigest(), "screen check") or ""

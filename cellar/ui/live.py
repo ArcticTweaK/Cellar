@@ -152,15 +152,30 @@ class LiveMixin:
             self.update_running()
         bg(self.launcher.log_tick, self.log, done=fin, err=fin)
 
-    def desktop_notify(self, kind: str, text: str):
-        """kind: kick | crash | login | done. While you are looking at Cellar it shows an in-app toast; otherwise a
-        desktop notification (each kind can be turned off in Settings > Desktop notifications)."""
+    def health_tick(self):
+        """Farm health (Settings > Anti-AFK & rejoin): accounts out of a game, background screens that froze.
+        The launcher logs and notifies; it grabs pictures, so it runs on a worker."""
+        s = store.settings
+        if self._health_busy or not self.model.running or (s.alert_idle_min <= 0 and s.alert_still_min <= 0):
+            return
+        self._health_busy = True
+
+        def fin(_=None):
+            self._health_busy = False
+        bg(self.launcher.health_tick, self.log, done=fin, err=fin)
+
+    def desktop_notify(self, kind: str, text: str, inst: Optional[Instance] = None):
+        """kind: kick | crash | login | done | farm. While you are looking at Cellar it shows an in-app toast (with a
+        View screen button for a background account); otherwise a desktop notification (each kind can be turned off
+        in Settings > Desktop notifications)."""
         if self.isVisible() and self.isActiveWindow():
-            self.toast(text, {"done": "good", "login": "warn"}.get(kind, "bad"))
+            act = (("View screen", lambda: inst.screen and self.view_screen(inst))   # gone by then: nothing
+                   if inst is not None and inst.screen else None)
+            self.toast(text, {"done": "good", "login": "warn", "farm": "warn"}.get(kind, "bad"), act)
             return
         s = store.settings
         on = {"kick": s.notify_kick, "crash": s.notify_crash, "login": s.notify_login_lost,
-              "done": s.notify_launch_done}.get(kind, True)
+              "done": s.notify_launch_done, "farm": s.notify_farm}.get(kind, True)
         if not (s.notify and on):
             return
         if self.tray is not None and self.tray.isVisible():
@@ -247,10 +262,15 @@ class LiveMixin:
                  + ", ".join(a.name for a in accs[:4]) + (" ..." if len(accs) > 4 else "") + ".")
 
     def schedule_tick(self):
-        """Every 30 s: scheduled presets that are due (schedule.py decides)."""
+        """Every 30 s: scheduled presets and macros that are due (schedule.py decides)."""
         from .. import schedule
+        macro_fired = schedule.due(store.settings.macro_schedules)
+        for sc, kind in macro_fired:
+            self._macro_schedule(sc, kind)
         fired = schedule.due(store.settings.schedules)
         if not fired:
+            if macro_fired:
+                store.save_settings()
             return
         for sc, kind in fired:
             p = self.presets_page.find(sc.preset)
@@ -280,6 +300,23 @@ class LiveMixin:
                 bg(stop, done=done)
         store.save_settings()
 
+    def _macro_schedule(self, sc, kind: str):
+        """A macro schedule fired: start (or stop) its macro on its accounts that run in the background now."""
+        if kind == "start" and not any(m.name == sc.macro for m in store.settings.macros):
+            self.log(f"Schedule: there is no macro called '{sc.macro}' any more.")
+            return
+        accs = [a for a in store.accounts if a.id in sc.accounts]
+        insts = [i for a in accs for i in self.launcher.instances_of(a) if i.screen and not i.user_closed]
+        missing = [a.name for a in accs if not any(i.account.id == a.id for i in insts)]
+        if kind == "start":
+            n = sum(1 for i in insts if self.launcher.start_macro(i, sc.macro, self.log))
+            self.log(f"Schedule: started macro '{sc.macro}' ({sc.start}) on {n} account(s)."
+                     + (f" Not running in the background, skipped: {', '.join(missing)}." if missing else ""))
+        else:
+            n = sum(1 for i in insts if i.macro and i.macro.name == sc.macro and self.launcher.stop_macro(i))
+            self.log(f"Schedule: stopped macro '{sc.macro}' ({sc.stop}) on {n} account(s).")
+        self.update_running()
+
     def toast(self, text: str, kind: str = "info", action=None):
         """In-app message, bottom right. kind: info | good | warn | bad. action = (button text, function)."""
         self._toasts = [t for t in getattr(self, "_toasts", []) if shiboken6.isValid(t) and t.isVisible()]
@@ -299,6 +336,41 @@ class LiveMixin:
             t.raise_()
             y -= 8
 
+    def screenshot_all(self):
+        """One picture of every background screen, in one new folder (Pictures/Cellar/<date time>): a whole farm
+        at a glance."""
+        from PySide6.QtCore import QStandardPaths, QUrl
+        from PySide6.QtGui import QDesktopServices
+        insts = sorted((i for i in self.launcher.alive_instances() if i.screen), key=lambda i: i.account.order)
+        if not insts:
+            self.toast("No account runs in the background.", "warn")
+            return
+        pics = QStandardPaths.writableLocation(QStandardPaths.PicturesLocation) or os.path.expanduser("~")
+        folder = os.path.join(pics, "Cellar", time.strftime("%Y-%m-%d_%H-%M-%S"))
+
+        def work():
+            os.makedirs(folder, exist_ok=True)
+            saved, failed = 0, []
+            for i in insts:
+                png = background.grab_png(i.screen)
+                if png:
+                    with open(os.path.join(folder, f"{i.account.name}.png"), "wb") as f:
+                        f.write(png)
+                    saved += 1
+                else:
+                    failed.append(i.account.name)
+            return saved, failed
+
+        def done(res):
+            saved, failed = res
+            self.log(f"Saved {saved} screenshot(s) in {folder}"
+                     + (f" - no picture from {', '.join(failed)}." if failed else "."))
+            self.toast(f"Saved {saved} screenshot(s)" + (f", {len(failed)} failed" if failed else "") + ".",
+                       "warn" if failed else "good",
+                       ("Open folder", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(folder))) if saved else None)
+        self.log(f"Taking screenshots of {len(insts)} background screen(s)...")
+        bg(work, done=done, err=lambda ex: self.toast(f"Could not save the screenshots: {ex}", "bad"))
+
     def open_screen_wall(self):
         w = getattr(self, "_wall", None)
         if w is not None and shiboken6.isValid(w) and w.isVisible():
@@ -313,7 +385,8 @@ class LiveMixin:
         bg_insts = [i for i in self.launcher.alive_instances() if i.screen and not i.frozen]
         if bg_insts:
             act = store.settings.anti_afk_action
-            bg(lambda: sum(background.poke(i.screen, act) for i in bg_insts if not i.macro),
+            bg(lambda: sum(background.poke(i.screen, act) for i in bg_insts
+                           if not (i.macro and i.macro.running)),     # a finished one no longer counts
                done=lambda n: n and self.log(f"Anti-AFK: poked {n} background account(s)."))
         if not self.kwin or not self.kwin.available():
             if bg_insts:

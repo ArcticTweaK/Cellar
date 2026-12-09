@@ -288,19 +288,21 @@ the real running app was ~450 MB after hours.
       account, much of it GPU driver; pixman may save RAM but costs CPU copying frames. Only worth it if measured
 
 **Keeping alts in the game**
-- [ ] **M** Stuck-screen check for background accounts: the picture has not changed for N minutes (Roblox froze,
+- [x] **M** Stuck-screen check for background accounts: the picture has not changed for N minutes (Roblox froze,
       a dialog is up) -> relaunch. The process watcher can't see this
-- [ ] **S** "Not in a game" alert: an alt that has been "Sober running" (home screen) for 5+ min gets a toast /
+      1.3.0: Farm health alerts it (notification / Discord); relaunching by itself is still open
+- [x] **S** "Not in a game" alert: an alt that has been "Sober running" (home screen) for 5+ min gets a toast /
       rejoin - like arctic_hz in the 2026-11-24 screenshot
+      1.3.0: Farm health alerts it; rejoining by itself is still open (the presence watcher can)
 - [ ] **S** Check logins every few hours (not only at start) and warn before a cookie runs out mid-farm
-- [ ] **S** "Launch the missing ones": start every account of a group / preset that is not running
+- [x] **S** "Launch the missing ones": start every account of a group / preset that is not running
 
 **Background mode and macros**
 - [ ] **M** Global "stop all macros" shortcut (KDE global shortcuts / XDG GlobalShortcuts portal)
 - [ ] **M** Send to all: type one chat message or press one key on every selected background account (screen wall).
       ⚠ multi-boxing input, opt-in
-- [ ] **S** Macro schedules: run macro X on these accounts from 18:00 to 22:00 (schedules exist for presets)
-- [ ] **S** Screenshot every background screen at once (one folder, for checking a farm at a glance)
+- [x] **S** Macro schedules: run macro X on these accounts from 18:00 to 22:00 (schedules exist for presets)
+- [x] **S** Screenshot every background screen at once (one folder, for checking a farm at a glance)
 - [ ] **S** Better recording: trim pauses, optional mouse paths, edit after recording
 - [ ] ⚠ **L** `ifcolor` / `waitcolor` pixel checks (already listed in 5.)
 

@@ -33,6 +33,10 @@ def commands(mw) -> List[Command]:
     for g in sorted({a.group for a in store.accounts if a.group}):
         accs = [a for a in store.accounts if a.group == g]
         out.append((f"Launch group {g} ({len(accs)})", "group", lambda accs=accs: mw.start_launch(accs)))
+        idle = [a for a in accs if a.id not in mw.model.running]
+        if idle and len(idle) < len(accs):
+            out.append((f"Launch the missing ones in group {g} ({len(idle)} not running)", "group",
+                        lambda accs=accs, g=g: mw.launch_missing(accs, f"group '{g}'")))
     for p in store.settings.presets:
         out.append((f"Run preset {p.name}", "preset", lambda p=p: mw.presets_page.run(p)))
     main = mw.main_account()
@@ -47,6 +51,7 @@ def commands(mw) -> List[Command]:
         out.append((f"Theme: {t.name}", "theme", lambda k=t.key: mw.apply_theme(k)))
     out += [("Add account (browser login)", "accounts", mw.add_browser),
             ("Screen wall", "background", mw.open_screen_wall),
+            ("Screenshot every background screen", "background", mw.screenshot_all),
             ("Anti-AFK now", "accounts", mw.anti_afk_now),
             ("Lock Cellar now (password)", "app", mw.lock),
             ("History: sessions and time played", "app", lambda: mw.open_history(

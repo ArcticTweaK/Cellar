@@ -362,6 +362,20 @@ class AutomationSettings(QWidget, _Bound):
                                       self.bind(spin(1, 600, S().crash_breaker_cooldown_min, suffix=" min"), S, "crash_breaker_cooldown_min")))
         v.addWidget(g)
 
+        g, f = group("Farm health")
+        f.addRow(hint("A notification (and a Discord alert, if on) when an account needs a look. Each problem is "
+                      "reported once, and again only after it was fixed."))
+        f.addRow("Not in a game for", self.bind(spin(0, 120, S().alert_idle_min, suffix=" min", special="Off",
+                                                     tip="From each account's Roblox log: it never joined, or it left "
+                                                         "/ was dropped and did not come back."),
+                                                S, "alert_idle_min"))
+        f.addRow("Screen frozen for", self.bind(spin(0, 120, S().alert_still_min, suffix=" min", special="Off",
+                                                     tip="Background accounts: the picture on its screen has not "
+                                                         "changed at all (Roblox hung on its last frame). Frozen "
+                                                         "accounts (Freeze) are left out."),
+                                                S, "alert_still_min"))
+        v.addWidget(g)
+
         g, f = group("Anti-AFK")
         f.addRow(self.bind(chk("Keep accounts from being kicked for idling", S().anti_afk), S, "anti_afk", self.mw.restart_timers))
         f.addRow("Every", self.bind(spin(1, 19, S().anti_afk_min, suffix=" min",
@@ -476,6 +490,7 @@ class SettingsPage(QWidget, _Bound):
         for attr, text in (("notify_kick", "An account was kicked or lost its connection"),
                            ("notify_crash", "A Roblox window closed unexpectedly"),
                            ("notify_login_lost", "Roblox signed an account out"),
+                           ("notify_farm", "An account needs a look (Farm health, in Anti-AFK && rejoin)"),
                            ("notify_launch_done", "A launch sequence finished"),
                            ("notify_friends", "A friend comes online or starts a game (friends of your main account)")):
             kids.append(self.bind(chk(text, getattr(S(), attr)), S, attr))
@@ -770,11 +785,18 @@ whenever their cameras drift apart; it works in any game with scenery.
 Macros are plain text
 (Macros tab) and run per account, so one account can farm while another does something else; <b>Export</b> /
 <b>Import</b> share them as .txt files. <b>Step by step</b> runs a macro one line at a time on the selected
-account (the line is highlighted; <b>Next step</b> or F10 does it) - the way to find out why a macro misses. Needs <tt>sway</tt> and <tt>wayvnc</tt>.</p>
+account (the line is highlighted; <b>Next step</b> or F10 does it) - the way to find out why a macro misses.
+<tt>mdown</tt> / <tt>mup</tt> hold and let go of the left mouse button (for tools you hold down). Untick
+<b>Control it</b> in View screen to only watch: it stays unticked for that account, so checking on a macro never
+moves its mouse. <b>Schedules</b> (Macros tab) run a macro on chosen background accounts at a time of day and stop
+it later. When an account is relaunched or rejoins after a kick, the macro it was running starts again once it is
+back in. Needs <tt>sway</tt> and <tt>wayvnc</tt>.</p>
 
 <h3>Screen wall and freezing</h3>
 <p><b>Screen wall</b> (Windows, tray menu, Ctrl+Shift+W or right-click a background account) shows every background
-account's screen in one window, about one picture a second; click one to open it. Right-click a running account
+account's screen in one window, about one picture a second; click one to open it. <b>Screenshot all</b> (there,
+in the tray menu or Ctrl+K) saves a picture of every background screen in one new folder in Pictures/Cellar.
+Right-click a running account
 &gt; <b>Freeze</b> stops it from using CPU while it stays open. By default it wakes for a moment every 10 s so it
 keeps answering the game server and stays in it (Performance &gt; Freeze); turned off it uses no CPU at all,
 but Roblox drops it from the server after a while. The Usage column shows what each account uses (100% = the whole PC).</p>
@@ -785,6 +807,13 @@ It shows a desktop notification, and with Anti-AFK &amp; rejoin &gt; <b>Rejoin r
 account is kicked</b> it comes back by itself - into the same server after a lost connection. Which notifications you get
 is set in Settings &gt; Desktop notifications. Discord alerts (Settings &gt; Discord webhook alerts) of a
 background account come with a picture of its screen, so you see Roblox's own message.</p>
+<p><b>Farm health</b> (Anti-AFK &amp; rejoin) tells you when an account needs a look: it has not been in a game for
+5 minutes (it never joined, or it was dropped and did not come back), or a background account's picture has not
+changed at all for 10 minutes (Roblox hung on its last frame). Each problem is reported once, and again only after
+it was fixed; set either time to Off to turn it off.</p>
+<p><b>Launch all listed</b> asks first when some of the listed accounts are running already: launch only the
+missing ones, or relaunch them all. The tray menu's <b>Launch the missing ones</b> does the same for every account
+or one group, and Ctrl+K has it for each group.</p>
 
 <h3>Windows</h3>
 <p>On Wayland only the compositor may move windows, so layouts go through it: KWin scripts on KDE Plasma,

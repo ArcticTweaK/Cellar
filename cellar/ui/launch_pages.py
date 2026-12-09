@@ -455,7 +455,8 @@ class LaunchPage(QWidget):
         self.b_launch.setMinimumHeight(38)
         self.b_launch.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.b_all = btn("Launch all listed", self.mw.launch_all_listed,
-                         "Every account the list shows (search / group filter), not only the selected ones")
+                         "Every account the list shows (search / group filter), not only the selected ones.\n"
+                         "When some of them run already, it asks: launch only the missing ones, or relaunch all.")
         self.b_stop = btn("Cancel", self.mw.stop_launch, tip="Stop a launch sequence that is still going")
         self.b_stop.setEnabled(False)
         for b in (self.b_all, self.b_stop):
