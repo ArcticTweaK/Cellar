@@ -401,12 +401,12 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         """Tray > Launch the missing ones: every account / each group, counting what is not running now."""
         m = self._tray_missing
         m.clear()
-        groups = [("every account", list(store.accounts))] + [
-            (f"group '{g}'", [a for a in store.accounts if a.group == g])
+        groups = [("Every account", "", list(store.accounts))] + [
+            (f"Group '{g}'", f"group '{g}'", [a for a in store.accounts if a.group == g])
             for g in sorted({a.group for a in store.accounts if a.group})]
-        for what, accs in groups:
+        for label, what, accs in groups:
             n = sum(1 for a in accs if a.id not in self.model.running)
-            act = m.addAction(f"{what[0].upper() + what[1:]} ({n} not running)",
+            act = m.addAction(f"{label} ({n} not running)",
                               lambda accs=accs, what=what: self.launch_missing(accs, what))
             act.setEnabled(n > 0)
 

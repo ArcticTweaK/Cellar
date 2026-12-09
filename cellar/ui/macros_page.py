@@ -209,7 +209,7 @@ class MacrosPage(QWidget):
     def _dup(self):
         m = self._current()
         if m:
-            c = Macro(name=self._unique(m.name + " copy"), text=m.text, loop=m.loop)
+            c = Macro(name=self._unique(m.name + " copy"), text=m.text, loop=m.loop, resume=m.resume)
             store.settings.macros.append(c)
             store.save_settings()
             self.load(c.name)

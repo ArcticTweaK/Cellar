@@ -235,6 +235,7 @@ macro needs at least one `wait` or `key` step. Each background account runs its 
 itself at launch (Edit account > Macro at launch). **Schedules** (Macros tab) run a macro on chosen background
 accounts at a time of day and stop it later. Tick **Start again after a rejoin** on a macro to have it start again when Cellar rejoins or relaunches its account
 (off by default: the character is back at the spawn then, so only for macros that are safe to run from there).
+Macros that start by themselves (this, Macro at launch, schedules) only start once the account is in a game.
 In View screen, untick **Control it** to only watch: it stays unticked for that account, so looking in on a
 macro never moves its mouse.
 </details>

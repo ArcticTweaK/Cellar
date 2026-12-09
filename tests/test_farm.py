@@ -50,6 +50,44 @@ class KeepsTheMacro(unittest.TestCase):
         self.assertEqual(relaunch.call_args[0][3], "Berries")
 
 
+class MacroOnlyOnceInAGame(unittest.TestCase):
+    """A macro (Macro at launch / kept after a rejoin) starts only on a client whose Roblox log says it joined."""
+
+    def setUp(self):
+        self.L = launcher.Launcher()
+        self.inst = Instance(account=Account(username="alt1"), tracker=1, out_since=1.0)
+        self.L.instances.append(self.inst)
+        self.started, self.log = [], []
+        p = mock.patch.object(self.L, "start_macro", lambda i, name, logf: self.started.append(name))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_joined_gets_the_macro(self):
+        self.inst.out_since = 0.0
+        self.L._macro_once_in(self.inst, "Berries", self.log.append, wait_s=0, join_s=0)
+        self.assertEqual(self.started, ["Berries"])
+
+    def test_home_screen_or_join_error_does_not(self):
+        self.L._macro_once_in(self.inst, "Berries", self.log.append, wait_s=0, join_s=0)
+        self.assertEqual(self.started, [])
+        self.assertIn("not in a game", self.log[0])
+
+    def test_a_late_join_still_gets_it(self):
+        def joined_meanwhile(_s):
+            self.inst.out_since = 0.0
+        with mock.patch.object(launcher.time, "sleep", joined_meanwhile):
+            self.L._macro_once_in(self.inst, "Berries", self.log.append, wait_s=0, join_s=30)
+        self.assertEqual(self.started, ["Berries"])
+
+    def test_stopped_or_already_running_a_macro_is_left_alone(self):
+        self.inst.out_since = 0.0
+        self.inst.macro = _macro("Other")
+        self.L._macro_once_in(self.inst, "Berries", self.log.append, wait_s=0, join_s=0)
+        self.inst.macro, self.inst.user_closed = None, True
+        self.L._macro_once_in(self.inst, "Berries", self.log.append, wait_s=0, join_s=0)
+        self.assertEqual(self.started, [])
+
+
 class FarmHealth(unittest.TestCase):
     def setUp(self):
         self.L = launcher.Launcher()

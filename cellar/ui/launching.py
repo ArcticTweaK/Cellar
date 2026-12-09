@@ -176,8 +176,9 @@ class LaunchMixin:
         self.start_launch(accs)
 
     def launch_missing(self, accs: List[Account], what: str = "") -> None:
-        """Starts the accounts of a group / the list that are not running (the ones running are left alone)."""
-        missing = [a for a in accs if a.id not in self.model.running]       # refreshed every second
+        """Starts the accounts that are not running (the ones running are left alone). what: "group 'Farm'", or
+        "" for every account - only for the message."""
+        missing = [a for a in accs if a.id not in self.model.running]       # refreshed every 2 s (tick)
         if not missing:
             self.log(f"Every account{' of ' + what if what else ''} is running already.")
             return

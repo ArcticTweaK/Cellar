@@ -153,7 +153,7 @@ class LiveMixin:
         bg(self.launcher.log_tick, self.log, done=fin, err=fin)
 
     def health_tick(self):
-        """Farm health (Settings > Anti-AFK & rejoin): accounts out of a game, background screens that froze.
+        """Farm health (Anti-AFK & rejoin tab): accounts out of a game, background screens that froze.
         The launcher logs and notifies; it grabs pictures, so it runs on a worker."""
         s = store.settings
         if self._health_busy or not self.model.running or (s.alert_idle_min <= 0 and s.alert_still_min <= 0):
@@ -305,13 +305,18 @@ class LiveMixin:
         if kind == "start" and not any(m.name == sc.macro for m in store.settings.macros):
             self.log(f"Schedule: there is no macro called '{sc.macro}' any more.")
             return
-        accs = [a for a in store.accounts if a.id in sc.accounts]
-        insts = [i for a in accs for i in self.launcher.instances_of(a) if i.screen and not i.user_closed]
+        ids = set(sc.accounts)
+        accs = [a for a in store.accounts if a.id in ids]
+        # alive only: a crashed client waiting for its relaunch still has a record (and its screen) for a while
+        insts = [i for i in self.launcher.alive_instances() if i.account.id in ids and i.screen and not i.user_closed]
         missing = [a.name for a in accs if not any(i.account.id == a.id for i in insts)]
         if kind == "start":
-            n = sum(1 for i in insts if self.launcher.start_macro(i, sc.macro, self.log))
+            # on Sober's home screen or a join error the macro's clicks would land on menus (and could start a game)
+            idle = [i.account.name for i in insts if i.out_since]
+            n = sum(1 for i in insts if not i.out_since and self.launcher.start_macro(i, sc.macro, self.log))
             self.log(f"Schedule: started macro '{sc.macro}' ({sc.start}) on {n} account(s)."
-                     + (f" Not running in the background, skipped: {', '.join(missing)}." if missing else ""))
+                     + (f" Not running in the background, skipped: {', '.join(missing)}." if missing else "")
+                     + (f" Not in a game, skipped: {', '.join(idle)}." if idle else ""))
         else:
             n = sum(1 for i in insts if i.macro and i.macro.name == sc.macro and self.launcher.stop_macro(i))
             self.log(f"Schedule: stopped macro '{sc.macro}' ({sc.stop}) on {n} account(s).")

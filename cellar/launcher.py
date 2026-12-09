@@ -444,12 +444,8 @@ class Launcher:
             self._remove(inst)
             return False
         if screen and (macro or a.auto_macro):
-            # give the game time to load in before the first input
-            def later(name=macro or a.auto_macro):
-                time.sleep(25)
-                if inst in self.snapshot() and not (inst.macro and inst.macro.running):
-                    self.start_macro(inst, name, logf)
-            threading.Thread(target=later, daemon=True).start()
+            threading.Thread(target=self._macro_once_in, args=(inst, macro or a.auto_macro, logf),
+                             daemon=True).start()
         # CPU priority / RAM limit are for alts: a window marked Full quality (your main) keeps the defaults
         if not a.full_quality and (s.priority != "Normal" or s.ram_cap_mb > 0):
             err = sober.apply_limits(inst.pid, s.priority, s.ram_cap_mb)
@@ -458,6 +454,24 @@ class Launcher:
         logf(who + f"started (PID {inst.pid})" +
              (" on its invisible screen - right-click it > View screen." if screen else "."))
         return True
+
+    def _macro_once_in(self, inst: Instance, name: str, logf: LogF, wait_s: float = 25, join_s: float = 90) -> None:
+        """Starts a macro on a client that was just launched (Macro at launch, or the one it ran before a rejoin)
+        once it is in a game. Roblox logs no "world loaded" line ("Joining game" comes ~3 s after start, before the
+        world is there - measured 2026-12-09), so it waits a fixed time for the world to load; but only a client
+        whose Roblox log says it joined gets the macro: on the home screen or a join error, its clicks would land
+        on Sober's menus (and could start some other game)."""
+        time.sleep(wait_s)
+        end = time.time() + join_s
+        while inst.out_since and time.time() < end and inst in self.snapshot():
+            time.sleep(2)
+        if inst not in self.snapshot() or inst.user_closed or (inst.macro and inst.macro.running):
+            return
+        if inst.out_since:
+            logf(f"[{inst.account.name}] is not in a game - macro '{name}' was not started. Start it yourself once "
+                 "it is in.")
+            return
+        self.start_macro(inst, name, logf)
 
     def freeze(self, inst: Instance, on: bool, logf: LogF) -> bool:
         who = f"[{inst.account.name}]"

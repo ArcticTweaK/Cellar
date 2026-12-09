@@ -791,7 +791,9 @@ account (the line is highlighted; <b>Next step</b> or F10 does it) - the way to 
 moves its mouse. <b>Schedules</b> (Macros tab) run a macro on chosen background accounts at a time of day and stop
 it later. A macro with <b>Start again after a rejoin</b> ticked starts again once its account is back in after
 Cellar rejoined it (kick) or relaunched it (crash). It is off by default: the character is at the spawn then, so
-only tick it for macros that are safe to run from there. Needs <tt>sway</tt> and <tt>wayvnc</tt>.</p>
+only tick it for macros that are safe to run from there. A macro (this one, Macro at launch or a schedule) only
+starts on an account whose Roblox log says it is in a game - never on Sober's home screen or a join error. Needs
+<tt>sway</tt> and <tt>wayvnc</tt>.</p>
 
 <h3>Screen wall and freezing</h3>
 <p><b>Screen wall</b> (Windows, tray menu, Ctrl+Shift+W or right-click a background account) shows every background
