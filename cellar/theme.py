@@ -251,6 +251,7 @@ def _palette(t: Theme) -> QPalette:
 # Styles Cellar's own named widgets; used by every theme, System included.
 _BASE = Template("""
 QWidget#topbar { background: $side; border-bottom: 1px solid $border; }
+QWidget#topbar_rule { background: $border; }
 QPushButton#topnav { background: transparent; border: none; border-bottom: 3px solid transparent; border-radius: 0;
                      color: $muted; font-size: 12pt; font-weight: 700; padding: 10px 14px 9px 14px; }
 QPushButton#topnav:hover { color: $text; }

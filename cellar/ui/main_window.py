@@ -417,6 +417,13 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         name.setObjectName("brand")
         brand.addWidget(name)
         h.addLayout(brand)
+        # A rule between the name and the numbers: without it "Cellar" (as big as the values, on their line)
+        # read like a fourth number with no caption, packed closer to RUNNING than the numbers are to each other.
+        rule = QWidget()
+        rule.setObjectName("topbar_rule")
+        rule.setAttribute(Qt.WA_StyledBackground, True)
+        rule.setFixedSize(1, 36)
+        h.addWidget(rule, 0, Qt.AlignVCenter)
         self.stat_run = StatBlock("Running", "Accounts running now / all your accounts.")
         self.stat_cpu = StatBlock("CPU", "CPU used by everything Cellar runs for your accounts: their Sober clients,\n"
                                          "network helpers and invisible screens. 100% = every core of this PC busy.")
