@@ -15,7 +15,8 @@ def _macro(name="Berries", running=True, on_step=None):
 
 class KeepsTheMacro(unittest.TestCase):
     def setUp(self):
-        p = mock.patch.object(store.settings, "macros", [Macro(name="Berries", text="tap f\nwait 100")])
+        p = mock.patch.object(store.settings, "macros", [Macro(name="Berries", text="tap f\nwait 100", resume=True),
+                                                          Macro(name="Walk", text="key w 900\nwait 100")])
         p.start()
         self.addCleanup(p.stop)
 
@@ -27,6 +28,9 @@ class KeepsTheMacro(unittest.TestCase):
         self.assertEqual(launcher.macro_to_keep(Instance(macro=_macro(on_step=lambda *a: None))), "")
         self.assertEqual(launcher.macro_to_keep(Instance(macro=_macro(running=False))), "")
         self.assertEqual(launcher.macro_to_keep(Instance()), "")
+
+    def test_only_macros_marked_to_start_again(self):
+        self.assertEqual(launcher.macro_to_keep(Instance(macro=_macro("Walk"))), "")      # off by default
 
     def test_the_watcher_relaunches_with_it(self):
         L = launcher.Launcher()

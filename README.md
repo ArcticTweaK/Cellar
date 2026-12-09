@@ -56,7 +56,7 @@ can check exactly what it does.
 - **Macros per account** - plain text or recorded, with `repeat` / `random` blocks and a **step-by-step** mode.
   One account farms while another does something else, and your own mouse stays yours.
 - **Kicks noticed in seconds** from Roblox's own log, with an automatic rejoin (the same server after a lost
-  connection) that starts the account's macro again, and **anti-AFK**.
+  connection) that can start the account's macro again, and **anti-AFK**.
 - **Farm health** - a notification when an account has been out of a game for a while, or its background screen
   froze.
 - **Presets and schedules** - save a whole setup and start it in one click, or every evening at 18:00. Macros
@@ -233,7 +233,8 @@ The editor colours the steps and underlines mistakes while you type. **Run once 
 editor once without saving it; **Step by step** runs it one line at a time with the line highlighted. A looping
 macro needs at least one `wait` or `key` step. Each background account runs its own macro, and one can start by
 itself at launch (Edit account > Macro at launch). **Schedules** (Macros tab) run a macro on chosen background
-accounts at a time of day and stop it later. A macro that was running starts again after a relaunch or a rejoin.
+accounts at a time of day and stop it later. Tick **Start again after a rejoin** on a macro to have it start again when Cellar rejoins or relaunches its account
+(off by default: the character is back at the spawn then, so only for macros that are safe to run from there).
 In View screen, untick **Control it** to only watch: it stays unticked for that account, so looking in on a
 macro never moves its mouse.
 </details>

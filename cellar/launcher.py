@@ -57,12 +57,14 @@ def _load_launch(a: Account):
 
 
 def macro_to_keep(i: Instance) -> str:
-    """The saved macro running on a client that is about to be relaunched or to rejoin: it starts again once the
-    client is back (a kick used to end the farm quietly). Test runs and step-by-step runs are not kept."""
+    """The saved macro running on a client that is about to be relaunched or to rejoin, if that macro is marked
+    'Start again after a rejoin': it starts again once the client is back (a kick used to end the farm quietly).
+    Only marked ones - after a rejoin the character stands at the spawn, not where the macro expects it. Test runs
+    and step-by-step runs are never kept."""
     m = i.macro
     if not (m and m.running and m.on_step is None):
         return ""
-    return m.name if any(x.name == m.name for x in store.settings.macros) else ""
+    return m.name if any(x.name == m.name and x.resume for x in store.settings.macros) else ""
 
 
 def again_spec(i: Instance, kicked: bool = False) -> LaunchSpec:

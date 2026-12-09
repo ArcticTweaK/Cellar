@@ -104,6 +104,12 @@ class MacrosPage(QWidget):
         top.addWidget(self.name, 1)
         self.loop = QCheckBox("Loop until stopped")
         top.addWidget(self.loop)
+        self.resume = QCheckBox("Start again after a rejoin")
+        self.resume.setToolTip("When Cellar rejoins this account after a kick or relaunches it after a crash, this "
+                               "macro starts again once it is back in.\nThe character is at the spawn then, not "
+                               "where you left it: only tick this if the macro is safe to run from there\n(no "
+                               "clicks at fixed places that could hit a shop or a purchase prompt, no walking).")
+        top.addWidget(self.resume)
         rv.addLayout(top)
         self.text = QPlainTextEdit()
         self.text.setFont(theme.mono_font())
@@ -183,6 +189,7 @@ class MacrosPage(QWidget):
         m = self._current()
         self.name.setText(m.name if m else "")
         self.loop.setChecked(m.loop if m else True)
+        self.resume.setChecked(m.resume if m else False)
         self.text.setPlainText(m.text if m else "")
         self.result.setText("")
 
@@ -300,6 +307,7 @@ class MacrosPage(QWidget):
             if sc.macro == m.name:
                 sc.macro = name
         m.name, m.loop, m.text = name, self.loop.isChecked(), self.text.toPlainText()
+        m.resume = self.resume.isChecked()
         store.save_settings()
         store.save_accounts()
         self.sched.fill()

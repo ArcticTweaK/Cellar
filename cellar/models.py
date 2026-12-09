@@ -323,6 +323,9 @@ class Macro:
     name: str = ""
     text: str = ""              # macros.py step language
     loop: bool = True
+    # start it again after an automatic rejoin / relaunch. Off by default: the character is back at the spawn, and
+    # a macro made for one spot (clicks at fixed places, walking) can hit a shop or a purchase prompt there instead
+    resume: bool = False
 
 
 @dataclass

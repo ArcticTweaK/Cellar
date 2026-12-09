@@ -789,8 +789,9 @@ account (the line is highlighted; <b>Next step</b> or F10 does it) - the way to 
 <tt>mdown</tt> / <tt>mup</tt> hold and let go of the left mouse button (for tools you hold down). Untick
 <b>Control it</b> in View screen to only watch: it stays unticked for that account, so checking on a macro never
 moves its mouse. <b>Schedules</b> (Macros tab) run a macro on chosen background accounts at a time of day and stop
-it later. When an account is relaunched or rejoins after a kick, the macro it was running starts again once it is
-back in. Needs <tt>sway</tt> and <tt>wayvnc</tt>.</p>
+it later. A macro with <b>Start again after a rejoin</b> ticked starts again once its account is back in after
+Cellar rejoined it (kick) or relaunched it (crash). It is off by default: the character is at the spawn then, so
+only tick it for macros that are safe to run from there. Needs <tt>sway</tt> and <tt>wayvnc</tt>.</p>
 
 <h3>Screen wall and freezing</h3>
 <p><b>Screen wall</b> (Windows, tray menu, Ctrl+Shift+W or right-click a background account) shows every background
