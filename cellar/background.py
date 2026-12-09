@@ -279,6 +279,16 @@ class VNC:
         time.sleep(hold)
         self.pointer(x, y, self.buttons & ~mask)
 
+    def mouse(self, button: int, down: bool, x: Optional[int] = None, y: Optional[int] = None) -> None:
+        """Press or let go of a mouse button (1 left, 3 right) and leave it that way; at x y, or where it is."""
+        mask = {1: 1, 2: 2, 3: 4}.get(button, 1)
+        if x is not None and y is not None:
+            self.pointer(x - 1, y)              # same as click: a real motion first so the game sees it arrive
+            time.sleep(0.03)
+            self.pointer(x, y)
+            time.sleep(0.03)
+        self.pointer(self.x, self.y, (self.buttons | mask) if down else (self.buttons & ~mask))
+
     def scroll(self, x: int, y: int, up: bool) -> None:
         mask = 8 if up else 16
         self.pointer(x, y, self.buttons | mask)

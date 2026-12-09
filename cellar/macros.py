@@ -6,6 +6,7 @@
     type hello         type text (the whole rest of the line, # included)
     click 640 360      left click at x y on the 1280x720 screen  (rclick = right click)
     move 640 360       move the mouse
+    mdown / mup        hold / let go of the left mouse button (mdown 640 360 = there; rmdown / rmup = right)
     scroll up 640 360  scroll (or: scroll down x y)
     wait 1500          pause for 1500 ms   (wait 1000-3000 = a random pause in that range)
     repeat 5 {         do the lines up to } five times (blocks can be inside blocks)
@@ -99,6 +100,10 @@ def parse(text: str) -> Tuple[List[Step], List[str]]:
                 steps.append(_at(i, "type", (rest,)))
             elif op in ("click", "rclick", "move"):
                 steps.append(_at(i, op, (int(a[0]), int(a[1]))))
+            elif op in ("mdown", "mup", "rmdown", "rmup"):
+                if len(a) not in (0, 2):
+                    raise ValueError(f"write it as: {op}  or  {op} x y")
+                steps.append(_at(i, op, tuple(int(n) for n in a)))   # no x y = where the pointer already is
             elif op == "scroll":
                 if not a or a[0].lower() not in ("up", "down"):
                     raise ValueError("scroll direction must be up or down")
@@ -242,7 +247,11 @@ class Runner:
             elif op == "rclick":
                 v.click(*args, button=3)
             elif op == "move":
-                v.pointer(*args)
+                v.pointer(*args)                # a held mouse button stays held: mdown, move, mup = drag
+            elif op in ("mdown", "mup", "rmdown", "rmup"):
+                button, down = (3 if op[0] == "r" else 1), op.endswith("down")
+                v.mouse(button, down, *args)
+                (held.add if down else held.discard)(("mouse", button))
             elif op == "scroll":
                 v.scroll(args[1], args[2], args[0])
             elif op == "wait":
@@ -266,9 +275,12 @@ class Runner:
             log.error("macro", ex)
             self.logf(f"[{self.who}] macro '{self.name}' stopped: {ex}")
         finally:
-            for k in held:                      # never leave a key held down
+            for k in held:                      # never leave a key or mouse button held down
                 try:
-                    v.key(k, False)
+                    if isinstance(k, tuple):
+                        v.mouse(k[1], False)
+                    else:
+                        v.key(k, False)
                 except Exception:
                     pass
 

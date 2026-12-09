@@ -10,6 +10,15 @@ class Macros(unittest.TestCase):
         self.assertEqual([s[0] for s in steps], ["tap", "key", "click", "wait", "scroll"])
         self.assertEqual(steps[3][1], (1000, 3000))
 
+    def test_mouse_hold(self):
+        steps, errors = macros.parse("mdown 561 355\nwait 500\nmup\nrmdown\nrmup 1 2\n")
+        self.assertEqual(errors, [])
+        self.assertEqual(steps[0], ("mdown", (561, 355)))
+        self.assertEqual(steps[2], ("mup", ()))
+        self.assertEqual([s[0] for s in steps[3:]], ["rmdown", "rmup"])
+        _, errors = macros.parse("mdown 5\nwait 10")
+        self.assertTrue(errors)
+
     def test_type_keeps_hash(self):
         steps, errors = macros.parse("type gg #1\nwait 100")
         self.assertEqual(steps[0], ("type", ("gg #1",)))

@@ -218,6 +218,7 @@ wait 18
 | `key w 800` | hold a key for 800 ms |
 | `type hello` | type text |
 | `click 640 360` / `rclick x y` / `move x y` | mouse on the account's own screen |
+| `mdown` / `mup` (`rmdown` / `rmup` = right) | hold / release the mouse button (`mdown 640 360` = there first) |
 | `scroll up` / `scroll down` | mouse wheel |
 | `wait 1500` / `wait 1000-3000` | wait (a range picks a random time) |
 | `repeat 5 {` … `}` | do the lines inside five times (blocks can be nested) |

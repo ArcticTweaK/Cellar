@@ -15,7 +15,8 @@ from ..models import Macro
 from .common import btn, hint, ui
 
 
-_OPS = {"tap", "down", "up", "key", "type", "click", "rclick", "move", "scroll", "wait", "repeat", "random", "stop"}
+_OPS = {"tap", "down", "up", "key", "type", "click", "rclick", "move", "mdown", "mup", "rmdown", "rmup",
+        "scroll", "wait", "repeat", "random", "stop"}
 
 
 class MacroHighlighter(QSyntaxHighlighter):
