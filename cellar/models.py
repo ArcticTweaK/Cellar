@@ -427,3 +427,4 @@ class Instance:
     job_id: str = ""
     screen: Any = None          # background.Screen when it runs on an invisible screen
     macro: Any = None           # macros.Runner while a macro runs on it
+    viewer_control: bool = True  # the screen viewer's 'Control it' as you last left it for this client

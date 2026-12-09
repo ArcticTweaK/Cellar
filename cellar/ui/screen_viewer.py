@@ -388,8 +388,12 @@ class ScreenViewer(Dialog):
         self.control = QCheckBox("Control it")
         self.control.setToolTip("Off = only watch: your mouse and keys are not sent, so a running macro\n"
                                 "(and its mouse position) is left alone. The picture shows the account's own cursor.")
-        self.control.setChecked(not macro_on)
+        # Your last choice for this client sticks: untick it once (the character is where you want it) and the
+        # next viewer stays watch-only, so looking in on a macro can't nudge its mouse. A running macro also
+        # starts it unticked.
+        self.control.setChecked(inst.viewer_control and not macro_on)
         self.control.toggled.connect(self._control_changed)
+        self.control.toggled.connect(lambda on: setattr(inst, "viewer_control", on))
         self.used_input = False
         self.status = QLabel("")
         self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)   # long text is cut, never widens
