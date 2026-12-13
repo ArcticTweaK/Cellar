@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional
 
-from . import api, background, gfx, log, macros, paths, robloxlog, sober, store, util, webhook
+from . import api, background, gfx, log, macros, paths, problems, robloxlog, sober, store, util, webhook
 from .models import Account, Instance, LaunchSpec, from_dict, to_dict
 
 LogF = Callable[[str], None]
@@ -90,6 +90,8 @@ class Launcher:
         self.notify: Callable[[str, Instance, str], None] = lambda kind, inst, text: None
         self.on_join: Callable[[Instance, int, str, float], None] = lambda inst, place_id, job, ts: None  # UI: history
         self.on_end: Callable[[Instance, float], None] = lambda inst, ts: None      # UI: it left its server
+        # UI: a failed launch showed a known problem (problems.KNOWN) - offer its fix (called on worker threads)
+        self.on_problem: Optional[Callable[[problems.Problem, Account], None]] = None
 
     # ------------------------------------------------------------ bookkeeping
     def snapshot(self) -> List[Instance]:
@@ -432,7 +434,11 @@ class Launcher:
                     logf(who + "Sober refused: another Sober is already running." +
                          ("" if isolated else " Turn on multi-instance (Settings) or close the other Sober."))
                 else:
-                    logf(who + f"Sober exited right away (code {proc.returncode}). Last output: {util.trunc(tail, 300)}")
+                    p = problems.match(tail)
+                    logf(who + f"Sober exited right away (code {proc.returncode}). Last output: {util.trunc(tail, 300)}"
+                         + (f" - this is known problem {p.code} ({p.title}). How to fix it: {p.url}" if p else ""))
+                    if p and self.on_problem:
+                        self.on_problem(p, a)
                 return False
 
         threading.Thread(target=proc.wait, daemon=True).start()     # reap later, no zombie

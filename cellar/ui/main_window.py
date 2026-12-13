@@ -295,6 +295,7 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         self.t_logs.start(4000)
         self._logs_busy = False
         self.launcher.notify = lambda kind, inst, text: ui(lambda: self.desktop_notify(kind, text, inst))
+        self.launcher.on_problem = lambda p, a: ui(lambda: self.show_problem(p, a))
         self.launcher.on_join = lambda inst, place, job, ts: ui(lambda: self.joined(inst, place, job, ts))
         self.launcher.on_end = lambda inst, ts: ui(lambda: self.session_ended(inst, ts))
         self.t_updates = QTimer(self, timeout=lambda: (self.check_updates(), self.refresh_versions()))  # runs for days

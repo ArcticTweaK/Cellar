@@ -322,6 +322,13 @@ class LiveMixin:
             self.log(f"Schedule: stopped macro '{sc.macro}' ({sc.stop}) on {n} account(s).")
         self.update_running()
 
+    def show_problem(self, p, a) -> None:
+        """A failed launch showed a known problem (problems.KNOWN): name it and offer its fix page."""
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        self.toast(f"{a.name} could not start - known problem {p.code}: {p.title}.", "bad",
+                   ("Show fix", lambda: QDesktopServices.openUrl(QUrl(p.url))))
+
     def toast(self, text: str, kind: str = "info", action=None):
         """In-app message, bottom right. kind: info | good | warn | bad. action = (button text, function)."""
         self._toasts = [t for t in getattr(self, "_toasts", []) if shiboken6.isValid(t) and t.isVisible()]

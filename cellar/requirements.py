@@ -3,11 +3,12 @@
 Shared by the first-run setup and Settings > System check. No Qt here (cheap, can run on a worker thread).
 """
 
+import html
 import os
 from dataclasses import dataclass
 from typing import List, Optional
 
-from . import antiafk, sober
+from . import antiafk, problems, sober
 
 FLATHUB = "flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo"
 SOBER_INSTALL = "flatpak install --user flathub org.vinegarhq.Sober"
@@ -58,6 +59,22 @@ def _pkg_fix(pkgs: List[str], nix_attrs: str, fam: str):
     return cmd, ("" if cmd else f"Install these with your package manager: {' '.join(pkgs)}")
 
 
+def isolation_check() -> Check:
+    """Tries the per-account sandbox once (problems.probe_isolation): a known problem is named with its fix page."""
+    ok, output = problems.probe_isolation()
+    note = ""
+    if not ok:
+        p = problems.match(output)
+        if p:
+            note = (f"This is known problem <b>{p.code}</b>: {p.title}. <a href='{p.url}'>How to fix it</a>. "
+                    "Until then, turn off Multi-instance (Settings) to launch one account at a time.")
+        else:
+            note = (f"The test failed: {html.escape(output[-300:] or 'no output')}. Press <b>Copy report</b> and "
+                    "send it in. Until then, turn off Multi-instance (Settings) to launch one account at a time.")
+    return Check("isolation", "Each account in its own sandbox", ok, "running several accounts at the same time",
+                 "", note)
+
+
 def run(kwin_ok: bool) -> List[Check]:
     fam = distro()
     out: List[Check] = []
@@ -81,6 +98,8 @@ def run(kwin_ok: bool) -> List[Check]:
     cmd, note = _pkg_fix(["passt"] + (["util-linux"] if "unshare" in miss else []), "pkgs.passt", fam)
     out.append(Check("multi", "pasta + unshare", not miss, "running several accounts at the same time",
                      "" if not miss else cmd, "" if not miss else note))
+    if not miss:
+        out.append(isolation_check())
 
     miss = [t for t in ("sway", "wayvnc") if not sober.which(t)]
     cmd, note = _pkg_fix(miss, " and ".join(f"pkgs.{m}" for m in miss), fam)

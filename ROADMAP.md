@@ -146,6 +146,13 @@ the real running app was ~450 MB after hours.
       for your distro with a Copy button, imports your Sober account, picks a theme
 - [x] **S** "Fix it" buttons in System check (copy command, open docs) instead of plain text
 - [x] **S** Check for updates (GitHub releases, opt-in) + "What's new" dialog after updating
+- [x] **S** Known problems, numbered (docs/PROBLEMS.md, cellar/problems.py; 2026-12-13): a failed launch names its
+      problem (C1 pasta / SELinux, C3 Ubuntu user namespaces) with a Show fix button
+- [x] **S** System check + first-run setup try the per-account sandbox once (problems.probe_isolation) and name
+      C1 / C3 before a launch (2026-12-13). C3 fix tested on a real Ubuntu 24.04.5 VM (QEMU): detected 10/10, fixed,
+      Sober's runtime resolves + reaches roblox.com inside the sandbox, survives reboot, undo works
+- [ ] **S** C2 gets an output pattern once Sober's own text for it has been seen; confirm --device=all satisfies Sober
+      on Flatpak < 1.15.6 (Ubuntu 24.04 ships 1.14.6, which rejects --device=input)
 - [x] **S** AUR `PKGBUILD` (`packaging/aur`) + a shared `packaging/cellar.desktop`
 - [ ] **M** Publish: AUR account, nixpkgs PR, .deb / .rpm via CI; GitHub Releases with notes (needs you)
 - [ ] 🔬 **L** Flatpak of Cellar itself (needs host access for unshare/pasta/systemd-run: `flatpak-spawn --host`)

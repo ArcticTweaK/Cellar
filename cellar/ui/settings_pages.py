@@ -897,7 +897,10 @@ import it.</li>
 </ul>
 
 <h3>Problems?</h3>
-<p>Settings &gt; <b>System check</b> shows what is missing with the command to install it, and <b>Copy report</b>
+<p>Known problems are numbered (C1, C2, ...): when a launch fails with one of them, the log and a message name its
+number and <b>Show fix</b> opens its fix. The whole list:
+<a href="https://github.com/ArcticTweaK/Cellar/blob/main/docs/PROBLEMS.md">docs/PROBLEMS.md</a>.
+Settings &gt; <b>System check</b> shows what is missing with the command to install it, and <b>Copy report</b>
 copies a bug report (your cookies are removed). <b>Run setup again</b> repeats the first-start setup. If Cellar
 ever closes by itself, the next start says so and keeps what it was doing in <tt>crash-last.txt</tt>.</p>
 

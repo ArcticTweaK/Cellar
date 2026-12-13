@@ -101,6 +101,10 @@ you exactly what to install.
 | openSUSE Tumbleweed | `sudo zypper install flatpak passt sway wayvnc python3 libxkbfile1 libxcb-cursor0` |
 | NixOS | see [NixOS](#nixos) below |
 
+**Ubuntu 23.10 or newer** (and Ubuntu-based distros like Mint 22+ and Pop!_OS) block what Cellar needs to run several
+accounts at once - the two-line fix is in [known problem C3](docs/PROBLEMS.md#c3). Cellar's first-start setup
+checks for it.
+
 **2. Sober** - install it, start it once and log in:
 
 ```sh
@@ -169,8 +173,9 @@ Questions, macros, setups and announcements -
 <td width="50%" valign="top">
 
 ### 🐛 Found a bug?
-In Cellar: **Settings > System check > Copy report** (your cookies are removed), then
-[open an issue][issues] and paste it.
+First check the numbered **[known problems](docs/PROBLEMS.md)** - when a launch fails with one of them, Cellar
+names its number and links to the fix. Not there? In Cellar: **Settings > System check > Copy report** (your
+cookies are removed), then [open an issue][issues] and paste it.
 
 </td>
 </tr>
