@@ -74,5 +74,40 @@ class FailedPasta(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(d)), ["pasta"])
 
 
+
+class FlatpakOverrides(unittest.TestCase):
+    """`flatpak override --user` lands in your real HOME; each client runs with its profile as HOME."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.real = Path(d.name) / "real" / "overrides"
+        self.real.mkdir(parents=True)
+        p = mock.patch.object(sober.paths, "PROFILES_DIR", Path(d.name) / "profiles")
+        p.start()
+        self.addCleanup(p.stop)
+        self.acc = SimpleNamespace(id="acc1", name="alt")
+        self.copy = Path(d.name) / "profiles" / "acc1" / ".local" / "share" / "flatpak" / "overrides"
+
+    def test_your_override_reaches_the_profile_and_follows_changes(self):
+        (self.real / sober.SOBER_ID).write_text("[Context]\ndevices=input;\n")
+        (self.real / "org.mozilla.firefox").write_text("[Context]\n")       # other apps: not Sober's business
+        sober.mirror_overrides(self.acc, self.real)
+        self.assertEqual((self.copy / sober.SOBER_ID).read_text(), "[Context]\ndevices=input;\n")
+        self.assertEqual(sorted(p.name for p in self.copy.iterdir()), [sober.SOBER_ID])
+        (self.real / sober.SOBER_ID).write_text("[Context]\ndevices=all;\n")
+        (self.real / "global").write_text("[Context]\nfilesystems=home;\n")
+        sober.mirror_overrides(self.acc, self.real)
+        self.assertEqual((self.copy / sober.SOBER_ID).read_text(), "[Context]\ndevices=all;\n")
+        self.assertTrue((self.copy / "global").is_file())
+        (self.real / sober.SOBER_ID).unlink()                 # `flatpak override --user --reset` -> gone here too
+        sober.mirror_overrides(self.acc, self.real)
+        self.assertFalse((self.copy / sober.SOBER_ID).exists())
+
+    def test_no_overrides_creates_nothing(self):
+        sober.mirror_overrides(self.acc, self.real)
+        self.assertFalse(self.copy.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

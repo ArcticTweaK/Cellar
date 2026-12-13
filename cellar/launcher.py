@@ -387,6 +387,7 @@ class Launcher:
             sober.ensure_profile(a, s, logf)
             flags, ignored = gfx.final(s, a.full_quality, a.gfx_preset)
             sober.write_profile_settings(a, s, flags, logf)
+            sober.mirror_overrides(a)
 
         screen = None
         if a.background and not isolated:

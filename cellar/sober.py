@@ -286,6 +286,31 @@ def ensure_profile(a: Account, s: AppSettings, logf) -> Path:
     return app
 
 
+# Flatpak reads --user overrides from $HOME/.local/share/flatpak/overrides, and each client runs with the account's
+# profile as HOME - so a `flatpak override --user ... org.vinegarhq.Sober` never reached Cellar's clients. Sober
+# then kept showing "Permission Update Required" (--device=input) however often it was run (user report on
+# CachyOS, 2026-12-13; measured: /dev/input appears in the sandbox only with the file in the HOME it runs with).
+_OVERRIDES = (SOBER_ID, "global")
+
+
+def mirror_overrides(a: Account, real: Optional[Path] = None) -> None:
+    """Copies your own flatpak overrides for Sober (and the global ones) into this account's profile before a launch,
+    and removes a copy whose original is gone - so `flatpak override --user` applies to every account."""
+    src = real or paths.DATA_HOME / "flatpak" / "overrides"
+    dst = profile_home(a) / ".local" / "share" / "flatpak" / "overrides"
+    for name in _OVERRIDES:
+        try:
+            if (src / name).is_file():
+                dst.mkdir(parents=True, exist_ok=True)
+                data = (src / name).read_bytes()
+                if not (dst / name).is_file() or (dst / name).read_bytes() != data:
+                    (dst / name).write_bytes(data)
+            elif (dst / name).exists():
+                (dst / name).unlink()
+        except OSError as ex:
+            log.write(f"[{a.name}] could not copy your flatpak overrides ({name}): {ex}")
+
+
 def reset_profile(a: Account) -> None:
     _rm(profile_home(a))
 

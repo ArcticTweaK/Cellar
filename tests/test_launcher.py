@@ -15,7 +15,9 @@ class FakeWorld:
 
     def __init__(self):
         self.clients = {}           # tracker -> window pid
-        self.next_pid = 5000
+        # above Linux's highest possible pid (4194304): launcher.is_alive reads /proc/<launch pid>, and 5001 was a
+        # real process on the developer's machine, so a dead fake client looked alive (2026-12-13)
+        self.next_pid = 5_000_000
 
     def window_pid(self, tracker, procs=None):
         return self.clients.get(tracker, 0)
@@ -37,6 +39,7 @@ class OneRecordPerAccount(unittest.TestCase):
             mock.patch.object(launcher.sober, "multi_instance_support", lambda: (True, "")),
             mock.patch.object(launcher.sober, "ensure_profile", lambda *a: None),
             mock.patch.object(launcher.sober, "write_profile_settings", lambda *a: None),
+            mock.patch.object(launcher.sober, "mirror_overrides", lambda *a: None),
             mock.patch.object(launcher.sober, "place_launcher_url", lambda *a: "url"),
             mock.patch.object(launcher.sober, "build_uri", lambda *a: "uri"),
             mock.patch.object(launcher.sober, "build_command", lambda *a: ([], {}, "unit")),

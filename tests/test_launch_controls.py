@@ -67,6 +67,23 @@ class LaunchControls(unittest.TestCase):
             self.assertFalse(menu.actions()[0].isEnabled())
             menu.deleteLater()
 
+    def test_stop_macro_only_while_a_macro_runs(self):
+        # a macro with a fixed number of rounds that has finished must not offer "Stop macro" any more
+        inst = SimpleNamespace(screen=object(), macro=SimpleNamespace(running=False), frozen=False)
+        texts = []
+        for running in (False, True):
+            inst.macro.running = running
+            with mock.patch.object(self.w.launcher, 'instances_of', return_value=[inst]), \
+                    mock.patch.object(self.w.launcher, 'is_alive', return_value=False), \
+                    mock.patch.object(accounts, 'popup') as popup:
+                self.w.context_menu(QPoint())
+                menu = popup.call_args.args[0]
+                texts.append([a.text() for a in menu.actions()])
+                menu.deleteLater()
+        self.assertIn('Run macro', texts[0])
+        self.assertNotIn('Stop macro', texts[0])
+        self.assertIn('Stop macro', texts[1])
+
     def test_empty_launch_does_not_start_a_worker(self):
         with mock.patch('cellar.ui.launching.bg') as bg:
             self.w.start_launch([])

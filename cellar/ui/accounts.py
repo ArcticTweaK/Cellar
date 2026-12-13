@@ -154,7 +154,8 @@ class AccountsMixin:
                 mm.addAction(mac.name, lambda n=mac.name: [self.launcher.start_macro(i, n, self.log) for i in bg_insts])
             if not store.settings.macros:
                 mm.addAction("(none yet - see the Macros tab)").setEnabled(False)
-            if any(i.macro for i in bg_insts):
+            # a macro that ran its rounds and ended keeps its record (i.macro): only a running one can be stopped
+            if any(i.macro and i.macro.running for i in bg_insts):
                 m.addAction("Stop macro", lambda: [self.launcher.stop_macro(i) for i in bg_insts])
         insts = [i for a in sel for i in self.launcher.instances_of(a) if self.launcher.is_alive(i)]
         if insts:
