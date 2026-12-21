@@ -237,6 +237,9 @@ the real running app was ~450 MB after hours.
 - [x] **M** Layouts on Sway (tested on a real headless sway) and Hyprland (from its docs - needs a tester)
 - [x] **S** Saved layouts separate from presets; "All monitors" spreads windows by screen size (tested with a fake
       two-screen setup - needs a real multi-monitor try)
+- [x] **M** X11 desktops (XFCE, Cinnamon, MATE, GNOME on Xorg...) through the window manager's standard (EWMH)
+      messages - tested with a real Sober window under XFCE's xfwm4 4.20 in a hidden X server (asked for by an XFCE
+      user, 2026-12-20); needs a try on a real XFCE desktop and with a real second monitor
 - [ ] 🔬 **M** GNOME (extension needed: no public window-move API)
 
 ## 8. Notifications and monitoring

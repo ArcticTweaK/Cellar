@@ -41,6 +41,7 @@ python3Packages.buildPythonApplication {
     requests
     cryptography
     secretstorage
+    xlib
   ];
 
   nativeBuildInputs = [

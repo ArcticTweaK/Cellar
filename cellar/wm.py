@@ -17,7 +17,7 @@ from .kwin import SOBER_CLASS, Screen, Win
 
 
 def pick():
-    """KWin on KDE Plasma, else Hyprland / Sway when running in them, else None."""
+    """KWin on KDE Plasma, else Hyprland / Sway when running in them, else any X11 desktop (x11.X11), else None."""
     from .kwin import KWin
     try:
         k = KWin()
@@ -30,6 +30,16 @@ def pick():
             b = cls()
             if b.available():
                 return b
+    from . import x11
+    if x11.detected():
+        try:
+            import Xlib  # noqa: F401
+        except ImportError:
+            log.write("Window control on X11 needs python-xlib (pip install python-xlib).")
+            return None
+        b = x11.X11()
+        if b.available():
+            return b
     return None
 
 

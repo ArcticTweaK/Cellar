@@ -38,6 +38,7 @@
               requests
               cryptography
               secretstorage
+              xlib
             ]
           ))
           pkgs.passt

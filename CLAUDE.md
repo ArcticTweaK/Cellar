@@ -20,7 +20,7 @@ The developer's machine: **NixOS, KDE Plasma 6, Wayland**.
   EMPTY=1 = no accounts, TABLE=1 = table view, SCROLL=1 = bottom of a long tab), then Read the PNGs.
 - README picture: `nix develop -c python tools/readme_screenshot.py` rewrites docs/screenshot.png (made-up account
   names: ArcticTweaK + altaccount1..5, real game icons from ~/.cache/cellar, names from Roblox's public API).
-- Run from source: `nix develop -c python -m cellar` (devShell has PySide6, requests, cryptography, secretstorage,
+- Run from source: `nix develop -c python -m cellar` (devShell has PySide6, requests, cryptography, secretstorage, python-xlib,
   pasta, sway, wayvnc). Or `nix build` / `nix run .` (`result` symlink in repo is a nix build output, gitignored).
 - Non-Nix: `./install.sh` (venv in `~/.local/share/cellar-app`, symlink `~/.local/bin/cellar`).
 - Only one copy runs at a time (QLocalSocket `cellar-<uid>`); a second start just raises the first window (or, with
@@ -64,6 +64,8 @@ cellar/
   wm.py           window control on Hyprland (hyprctl) and Sway (swaymsg) with KWin's interface; wm.pick() chooses
                   (MainWindow.kwin holds whichever backend - the name is historical). Sway: measured border/order
                   quirks are in the comments; Hyprland is written from its docs (not tested on a real Hyprland yet)
+  x11.py          window control on X11 desktops (XFCE, Cinnamon, MATE...) with KWin's interface: EWMH messages
+                  via python-xlib; real pid of a window from X-Resource (Flatpak's _NET_WM_PID is the sandbox pid)
   kwin.py         KDE window control: writes a JS file, loads it into KWin over D-Bus, script calls back into
                   our exported D-Bus object (service io.github.ArcticTweaK.Cellar) with JSON results
   layout.py       pure grid math for arranging windows
@@ -215,8 +217,8 @@ measured at the previous start). Cellar sits next to roblox.com + RoValra: no we
 ## Gotchas
 
 - Wayland: no app may inject input into or move another app's window. Hence compositor IPC for layout (KWin
-  scripts, hyprctl, swaymsg) and ydotool / background-mode VNC (input). Window features need KDE Plasma, Hyprland
-  or Sway; everything else works anywhere.
+  scripts, hyprctl, swaymsg) and ydotool / background-mode VNC (input). Window features need KDE Plasma, Hyprland,
+  Sway or an X11 desktop (x11.py: on X11 any client may ask the window manager); everything else works anywhere.
 - `api` uses a thread-local `requests.Session`; Roblox POSTs need the CSRF retry (`_post_csrf`) and an empty JSON body.
 - URI encoding must be uppercase percent-escapes (`sober._urlencode`) or Sober joins slowly via its home screen.
 - Sober's `enable_gamemode` is forced off in isolated profiles on purpose.

@@ -1,4 +1,4 @@
-"""Windows page: arrange Sober windows in a grid (KWin on KDE Plasma, or Hyprland / Sway - see wm.py)."""
+"""Windows page: arrange Sober windows in a grid (KWin on KDE Plasma, Hyprland / Sway, X11 desktops - see wm.py)."""
 
 import time
 from typing import Dict, List, Optional, Set
@@ -78,7 +78,8 @@ class WindowsPage(QWidget):
         left = QWidget()
         lv = QVBoxLayout(left)
         L = lambda: store.settings.layout
-        self.no_kwin = hint("<b>No window control found.</b> Window layout needs KDE Plasma, Hyprland or Sway.")
+        self.no_kwin = hint("<b>No window control found.</b> Window layout needs KDE Plasma, Hyprland, Sway or an X11 "
+                            "desktop (XFCE, Cinnamon, MATE...).")
         self.no_kwin.setVisible(False)
         lv.addWidget(self.no_kwin)
 
@@ -394,8 +395,12 @@ class WindowsPage(QWidget):
     def arrange(self, quiet: bool = False):
         kw = self.mw.kwin
         if kw is None or not kw.available():
-            self.mw.log("Window layout needs KDE Plasma, Hyprland or Sway.")
+            self.mw.log("Window layout needs KDE Plasma, Hyprland, Sway or an X11 desktop (XFCE, Cinnamon, MATE...).")
             return
+        if not self.screens:
+            # the tray's "Arrange windows" or auto-arrange before the Windows page was ever shown: without this the
+            # grid used a made-up 1920 x 1080 screen (measured on a 3840-wide one, 2026-12-21)
+            self.refresh()
         self.wins = kw.windows()
         grid = self.ordered()
         if not grid:

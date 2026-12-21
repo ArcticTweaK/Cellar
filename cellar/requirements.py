@@ -122,6 +122,7 @@ def run(kwin_ok: bool) -> List[Check]:
 
     desk = os.environ.get("XDG_CURRENT_DESKTOP", "")
     out.append(Check("kwin", "Window control", kwin_ok, "arranging windows into a grid (Windows page)", "",
-                     "" if kwin_ok else f"Window layouts work on KDE Plasma, Hyprland and Sway (you use {desk or 'another desktop'})."
+                     "" if kwin_ok else "Window layouts work on KDE Plasma, Hyprland, Sway and X11 desktops such as XFCE,"
+                     f" Cinnamon and MATE (you use {desk or 'another desktop'})."
                      " Everything else works anywhere."))
     return out

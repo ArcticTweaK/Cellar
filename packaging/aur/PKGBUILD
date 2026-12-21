@@ -9,6 +9,7 @@ arch=('any')
 url="https://github.com/ArcticTweaK/Cellar"
 license=('GPL-3.0-only')
 depends=('python' 'pyside6' 'python-requests' 'python-cryptography' 'python-secretstorage'
+         'python-xlib'
          'flatpak' 'passt' 'util-linux' 'systemd' 'sway' 'wayvnc' 'xdg-utils')
 optdepends=('ydotool: anti-AFK for normal (visible) windows'
             'kwin: window layouts (KDE Plasma)')

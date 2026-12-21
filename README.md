@@ -84,7 +84,7 @@ can check exactly what it does.
 - **Open source** - every line is in this repo.
 
 ### ✨ And more
-Window layouts on **KDE Plasma, Hyprland and Sway** (saved layouts, all monitors) · mute alts or set a volume per
+Window layouts on **KDE Plasma, Hyprland, Sway and X11 desktops** like XFCE (saved layouts, all monitors) · mute alts or set a volume per
 account · CPU / memory per account and graphs of the last hour · **Ctrl+K** command palette · a
 [command line](#command-line-and-shortcuts) · 7 themes and your own accent colour · a first-run setup that tells
 you exactly what to install.
@@ -133,7 +133,7 @@ you if anything is still missing. No sudo: Cellar installs for your user only.
 
 `passt` (pasta) and `util-linux` (unshare) run several accounts at once, `sway` + `wayvnc` run background mode,
 `flatpak` runs Sober, and the two small libraries are for Qt (most desktops already have them). Window layouts
-need KDE Plasma, Hyprland or Sway; everything else works on any desktop.
+need KDE Plasma, Hyprland, Sway or an X11 desktop (XFCE, Cinnamon, MATE...); everything else works on any desktop.
 </details>
 
 ### NixOS
@@ -357,8 +357,9 @@ normal Sober, and the website's Play button all work with one account.
 <summary><b>Does it work on GNOME / other desktops?</b></summary>
 
 Everything except window layouts and anti-AFK for normal windows works on any desktop. Those two need KDE Plasma,
-Hyprland or Sway, because on Wayland only the desktop itself may move windows. Background accounts get anti-AFK
-everywhere.
+Hyprland, Sway or an X11 desktop such as XFCE, Cinnamon or MATE, because on Wayland only the desktop itself may move
+windows (on X11 any program may ask the window manager). GNOME on Wayland isn't supported for those two yet.
+Background accounts get anti-AFK everywhere.
 </details>
 
 <details>

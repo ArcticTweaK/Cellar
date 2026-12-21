@@ -820,7 +820,8 @@ or one group, and Ctrl+K has it for each group.</p>
 
 <h3>Windows</h3>
 <p>On Wayland only the compositor may move windows, so layouts go through it: KWin scripts on KDE Plasma,
-<tt>hyprctl</tt> on Hyprland and <tt>swaymsg</tt> on Sway (there the windows are made floating first).
+<tt>hyprctl</tt> on Hyprland and <tt>swaymsg</tt> on Sway (there the windows are made floating first). On X11
+desktops such as XFCE, Cinnamon and MATE, Cellar asks the window manager through the standard X11 window messages.
 Pick a monitor, a grid mode and press <b>Arrange now</b>, or let new windows be arranged automatically. With
 more than one screen, <b>All monitors</b> shares the windows out by screen size, each screen with its own grid.
 <b>Saved layouts</b> keeps a setup under a name (grid, monitor, borderless...) to switch back in one click.</p>

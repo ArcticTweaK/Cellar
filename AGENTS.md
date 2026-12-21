@@ -64,6 +64,8 @@ cellar/
   wm.py           window control on Hyprland (hyprctl) and Sway (swaymsg) with KWin's interface; wm.pick() chooses
                   (MainWindow.kwin holds whichever backend - the name is historical). Sway: measured border/order
                   quirks are in the comments; Hyprland is written from its docs (not tested on a real Hyprland yet)
+  x11.py          window control on X11 desktops (XFCE, Cinnamon, MATE...) with KWin's interface: EWMH messages
+                  via python-xlib; real pid of a window from X-Resource (Flatpak's _NET_WM_PID is the sandbox pid)
   kwin.py         KDE window control: writes a JS file, loads it into KWin over D-Bus, script calls back into
                   our exported D-Bus object (service io.github.ArcticTweaK.Cellar) with JSON results
   layout.py       pure grid math for arranging windows
@@ -215,8 +217,8 @@ measured at the previous start). Cellar sits next to roblox.com + RoValra: no we
 ## Gotchas
 
 - Wayland: no app may inject input into or move another app's window. Hence compositor IPC for layout (KWin
-  scripts, hyprctl, swaymsg) and ydotool / background-mode VNC (input). Window features need KDE Plasma, Hyprland
-  or Sway; everything else works anywhere.
+  scripts, hyprctl, swaymsg) and ydotool / background-mode VNC (input). Window features need KDE Plasma, Hyprland,
+  Sway or an X11 desktop (x11.py: on X11 any client may ask the window manager); everything else works anywhere.
 - `api` uses a thread-local `requests.Session`; Roblox POSTs need the CSRF retry (`_post_csrf`) and an empty JSON body.
 - URI encoding must be uppercase percent-escapes (`sober._urlencode`) or Sober joins slowly via its home screen.
 - Sober's `enable_gamemode` is forced off in isolated profiles on purpose.

@@ -48,7 +48,7 @@ class LiveMixin:
             state, text = "off", "Multi-instance off"
             sub.append("one Sober at a time")
         if self.kwin is None or not self.kwin.available():
-            sub.append("window layout off (needs KDE Plasma, Hyprland or Sway)")
+            sub.append("window layout off (needs KDE Plasma, Hyprland, Sway or an X11 desktop)")
         if self.st_multi.property("state") != state:
             self.st_multi.setProperty("state", state)
             theme.repolish(self.st_multi)
@@ -403,7 +403,8 @@ class LiveMixin:
         if not self.kwin or not self.kwin.available():
             if bg_insts:
                 return
-            self.log("Anti-AFK for normal windows needs KDE Plasma, Hyprland or Sway to focus them.")
+            self.log("Anti-AFK for normal windows needs KDE Plasma, Hyprland, Sway or an X11 desktop such as XFCE "
+                     "to focus them.")
             return
         ours = {i.tracker for i in self.launcher.alive_instances() if not i.frozen}
         ids = [w.id for w in self.kwin.windows() if sober.tracker_of_pid(w.pid) in ours]

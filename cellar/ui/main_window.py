@@ -36,7 +36,7 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         self.setWindowIcon(app_icon())
         self.resize(store.settings.win_w, store.settings.win_h)
         self.launcher = Launcher()
-        # window control: KWin on KDE Plasma, or Hyprland / Sway (wm.py) - None elsewhere
+        # window control: KWin on KDE Plasma, Hyprland / Sway (wm.py) or X11 desktops (x11.py) - None elsewhere
         self.kwin = wm.pick()
         self.launching = False
         self.cancel: Optional[threading.Event] = None
@@ -563,7 +563,7 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
             self.log("Multi-instance needs 'pasta' (package passt). Until it is installed only one window can run at a time.")
         if self.kwin is None or not self.kwin.available():
             self.log("No window control found: the Windows page (layouts) and anti-AFK for normal windows need KDE "
-                     "Plasma, Hyprland or Sway.")
+                     "Plasma, Hyprland, Sway or an X11 desktop (XFCE, Cinnamon, MATE...).")
         self.launcher.adopt_running(self.log)
         # sessions of clients that closed while Cellar was not running end when Cellar last quit
         if sessions.close_missing(s.history, {i.account.id for i in self.launcher.alive_instances()},

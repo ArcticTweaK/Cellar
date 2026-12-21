@@ -6,5 +6,5 @@
 - Nix: the flake in the repository root (`nix/package.nix`).
 
 A package needs: Python 3.10+, PySide6 (with QtWebEngine for the browser login), requests, cryptography,
-secretstorage; at run time flatpak (Sober), pasta (passt), unshare (util-linux), systemd-run, sway + wayvnc
+secretstorage, python-xlib (window layouts on X11 desktops); at run time flatpak (Sober), pasta (passt), unshare (util-linux), systemd-run, sway + wayvnc
 (background mode), xdg-utils; optional ydotool, KWin.
