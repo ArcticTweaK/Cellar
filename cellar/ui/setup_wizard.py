@@ -97,15 +97,14 @@ class SetupWizard(Dialog):
         return w, v
 
     def _look(self):
-        from .settings_pages import ThemePicker
+        from .settings_pages import ThemePicker, scrolled
         w, v = self._page(f"Welcome to {APP_NAME}",
                           "Run many Roblox accounts at once through Sober - each in its own isolated copy, on your "
                           "desktop or on invisible screens in the background. This takes a minute: pick a look, "
                           "check that your system has what it needs, and add your accounts.")
         self.picker = ThemePicker(store.settings.theme, self._pick_theme)
-        v.addWidget(self.picker)
+        v.addWidget(scrolled(self.picker), 1)
         v.addWidget(hint("You can change this any time in Settings."))
-        v.addStretch(1)
         return w
 
     def _pick_theme(self, key: str):

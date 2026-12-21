@@ -32,6 +32,7 @@ class Theme:
     good: str
     warn: str
     bad: str
+    accent_end: str = ""  # optional second colour on primary buttons
 
 
 THEMES: List[Theme] = [
@@ -53,6 +54,21 @@ THEMES: List[Theme] = [
     Theme("daylight", "Daylight", "Light, with a pink accent", False,
           "#f6f4f7", "#ffffff", "#efecf1", "#dedae3", "#1e1c22", "#6c6875", "#d6457a", "#ffffff",
           "#1e8e50", "#a86b12", "#cf3a45"),
+    Theme("afterglow", "Afterglow", "Violet sunset", True,
+          "#170d29", "#26153d", "#392052", "#583871", "#fcf1ff", "#c8acd9", "#ff83cc", "#230d24",
+          "#65edbd", "#ffcd73", "#ff818d", "#ffb064"),
+    Theme("abyss", "Abyss", "Electric lagoon", True,
+          "#030f1c", "#092237", "#103450", "#215071", "#e2faff", "#98bfd4", "#43ebff", "#001828",
+          "#72efab", "#ffd374", "#ff8497", "#889cff"),
+    Theme("hazard", "Hazard", "Acid lime on black", True,
+          "#090b08", "#151914", "#222920", "#3d4838", "#f3f9ee", "#b0bda9", "#ceff34", "#101909",
+          "#54eea5", "#ffbc56", "#ff8273", "#5aff93"),
+    Theme("royal", "Royal", "Oxblood and gold", True,
+          "#1c0c12", "#31141e", "#47202b", "#683746", "#fff2de", "#dab3b2", "#ffda85", "#2a0e14",
+          "#86e3ac", "#ffb36c", "#ff8198", "#ff9175"),
+    Theme("glacier", "Glacier", "Ice and cobalt", False,
+          "#e4f1fa", "#f8fcff", "#d3e7f7", "#a6c5e1", "#102744", "#405e7b", "#174cc6", "#ffffff",
+          "#07734c", "#915100", "#bc2446", "#6836be"),
     Theme("system", "System", "Your desktop's own colours", True,
           "", "", "", "", "", "", "", "", "", "", ""),       # filled from the desktop palette at runtime
 ]
@@ -344,7 +360,7 @@ QPushButton:hover, QToolButton:hover { background: $hover; border-color: $border
 QPushButton:pressed, QToolButton:pressed { background: $border; }
 QPushButton:disabled, QToolButton:disabled { color: $disabled; background: $surface; border-color: $border; }
 QPushButton:checked { background: $accent_soft; border-color: $accent; }
-QPushButton[primary="true"] { background: $accent; color: $on_accent; border: 1px solid $accent; }
+QPushButton[primary="true"] { background: $primary; color: $on_accent; border: 1px solid $accent; }
 QPushButton[primary="true"]:hover { background: $accent_hi; border-color: $accent_hi; }
 QPushButton#shelf_arrow { border-radius: 13px; padding: 0; font-size: 15pt; font-weight: 600; min-height: 0; }
 QPushButton#shelf_arrow:hover { border-color: $accent; color: $accent; }
@@ -422,6 +438,8 @@ def qss(t: Theme, full: bool) -> str:
     if full:
         to_text = 0.08 if t.dark else 0.05
         tok.update(
+            primary=(f"qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {t.accent},stop:1 {t.accent_end})"
+                     if t.accent_end else t.accent),
             field=t.bg,
             hover=_mix(t.raised, t.text, to_text),
             border_hi=_mix(t.border, t.text, 0.18),
@@ -480,7 +498,7 @@ def apply(key: str) -> Theme:
     t = get(key)
     if _accent_override and t.key != "system":
         import dataclasses
-        t = dataclasses.replace(t, accent=_accent_override, on_accent=_on(_accent_override))
+        t = dataclasses.replace(t, accent=_accent_override, accent_end="", on_accent=_on(_accent_override))
     if t.key == "system":
         app.setStyleSheet("")
         QApplication.setStyle(_orig_style)

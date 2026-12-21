@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QGridLayout, QLabel, QLineEdit, QPlainTextEdit,
                                QScrollArea, QTextBrowser, QVBoxLayout, QWidget)
 
@@ -67,8 +67,15 @@ class ThemeCard(QAbstractButton):
         p.drawRoundedRect(QRectF(card.x() + 8, card.y() + 18, 40, 4), 2, 2)
         p.setBrush(QColor(t.good))
         p.drawEllipse(QRectF(card.x() + 8, card.y() + 29, 7, 7))
-        p.setBrush(QColor(t.accent))
-        p.drawRoundedRect(QRectF(card.right() - 44, card.bottom() - 17, 36, 11), 5, 5)
+        button = QRectF(card.right() - 44, card.bottom() - 17, 36, 11)
+        if t.accent_end:
+            gradient = QLinearGradient(button.topLeft(), button.topRight())
+            gradient.setColorAt(0, QColor(t.accent))
+            gradient.setColorAt(1, QColor(t.accent_end))
+            p.setBrush(gradient)
+        else:
+            p.setBrush(QColor(t.accent))
+        p.drawRoundedRect(button, 5, 5)
         # name
         p.setPen(QColor(cur.text))
         f = self.font()
@@ -85,7 +92,7 @@ class ThemeCard(QAbstractButton):
         f.setPointSizeF(max(7.0, f.pointSizeF() - 1.5))
         p.setFont(f)
         p.drawText(QRectF(outer.x() + 12, win.bottom() + 23, outer.width() - 24, 14), Qt.AlignLeft | Qt.AlignVCenter,
-                   t.blurb)
+                   p.fontMetrics().elidedText(t.blurb, Qt.ElideRight, int(outer.width() - 24)))
         p.end()
 
 

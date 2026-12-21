@@ -86,7 +86,7 @@ can check exactly what it does.
 ### ✨ And more
 Window layouts on **KDE Plasma, Hyprland, Sway and X11 desktops** like XFCE (saved layouts, all monitors) · mute alts or set a volume per
 account · CPU / memory per account and graphs of the last hour · **Ctrl+K** command palette · a
-[command line](#command-line-and-shortcuts) · 7 themes and your own accent colour · a first-run setup that tells
+[command line](#command-line-and-shortcuts) · 12 themes and your own accent colour · a first-run setup that tells
 you exactly what to install.
 
 ## Install
