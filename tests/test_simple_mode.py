@@ -79,6 +79,15 @@ class FindSettings(Window):
             now = [x for x in find_settings.options(self.w) if (x.text, x.where) == (o.text, o.where)]
             self.assertTrue(now and now[0].row.isVisible(), f'{o.where}: {o.text}')
 
+    def test_a_button_that_gets_its_size_later_is_still_found(self):
+        self.w.show()
+        o = next(x for x in find_settings.options(self.w) if 'download cache' in x.text)
+        for b in self.w.my_sober_page.clean_btns.values():
+            b.setText(b.text() + '  (12 MB)')
+        self.w.show_option(o)
+        self.assertTrue(o.row.isVisible())
+        self.assertIn((o.text, o.where), [(x.text, x.where) for x in find_settings.options(self.w)])
+
     def test_every_box_is_in_a_part(self):
         for page in (self.w.settings_page, self.w.perf_page):
             boxes = [b for _, part in page.sections.parts for b in part]

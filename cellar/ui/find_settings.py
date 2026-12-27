@@ -44,7 +44,8 @@ def options(mw) -> List[Option]:
                 text = label.text() if isinstance(label, QLabel) else buttons[0] if buttons else ""
                 if not inputs or not text:          # an explanation, not an option
                     continue
-                text = text.replace("&&", "&")
+                # "Clear download cache  (1.2 GB)": the size comes later, the option is still the same one
+                text = text.replace("&&", "&").split("  (")[0]
                 where = f"{tab} > {box.title()}"
                 words = " ".join([text, where, *buttons, w.toolTip(), *(i.toolTip() for i in inputs)]).lower()
                 out.append(Option(text, where, page, w, words))

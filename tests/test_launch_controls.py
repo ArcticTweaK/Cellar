@@ -86,7 +86,7 @@ class LaunchControls(unittest.TestCase):
         for split in (self.w.vsplit, self.w.hsplit):
             for to in (0, 5000):
                 split.moveSplitter(to, 1)
-                self.assertGreater(min(split.sizes()), 100)
+                self.assertGreater(min(split.sizes()), 60)     # it was 0; the exact size depends on the fonts
 
     def test_a_side_hidden_by_an_older_version_comes_back(self):
         self.assertEqual(main_window._split([0, 996], [760, 170]), [760, 170])
