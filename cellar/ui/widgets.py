@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from PySide6.QtCore import QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QItemSelectionModel, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QListView,
                                QPushButton, QStyle, QStyledItemDelegate, QTableView, QVBoxLayout, QWidget)
@@ -84,6 +84,18 @@ class _DragReorder:
         self.reorder = None
         self.can_reorder = lambda: True
         self._drop: Optional[tuple] = None      # (target account, after)
+
+    def selectionCommand(self, index, event=None):
+        # Shift+click selects from the last clicked account. Without one (nothing selected, or it is gone) Qt started at
+        # the top of the table and the cards selected nothing: treat it as a plain click.
+        if (event is not None and event.type() == QEvent.MouseButtonPress and event.modifiers() & Qt.ShiftModifier
+                and index.isValid()):
+            sm = self.selectionModel()
+            if not (sm.hasSelection() and sm.currentIndex().isValid()):
+                rows = self.selectionBehavior() == QAbstractItemView.SelectRows
+                return (QItemSelectionModel.ClearAndSelect
+                        | (QItemSelectionModel.Rows if rows else QItemSelectionModel.NoUpdate))
+        return super().selectionCommand(index, event)
 
     def _target(self, pos):
         from .accounts_model import ACCOUNT_ROLE

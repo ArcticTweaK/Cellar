@@ -3,7 +3,8 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from cellar import store, util
@@ -52,6 +53,45 @@ class LaunchControls(unittest.TestCase):
         self.assertFalse(self.w.account_launch.isEnabled())
         self.w.set_launching(False)
         self.assertTrue(self.w.account_launch.isEnabled())
+
+    def click(self, view, row, mod=Qt.NoModifier):
+        pos = view.visualRect(view.model().index(row, 0)).center()
+        QTest.mouseClick(view.viewport(), Qt.LeftButton, mod, pos)
+
+    def test_shift_click_after_the_list_refreshed(self):
+        self.accs += [Account(username='three'), Account(username='four'), Account(username='five')]
+        self.w.refresh_accounts()
+        self.w.show()
+        for i, view in enumerate((self.w.cards, self.w.table)):
+            self.w.view_btns.button(i).click()
+            self.app.processEvents()
+            self.click(view, 2)
+            self.w.refresh_accounts()               # used to forget the last click: all five / none at all
+            self.app.processEvents()
+            self.click(view, 3, Qt.ShiftModifier)
+            self.assertEqual([a.name for a in self.w.selected_accounts()], ['three', 'four'])
+            self.click(view, 1, Qt.ShiftModifier)   # the range still turns around the first click
+            self.assertEqual([a.name for a in self.w.selected_accounts()], ['two', 'three'])
+            self.w.table.clearSelection()
+            self.click(view, 3, Qt.ShiftModifier)   # nothing selected: only the clicked one
+            self.assertEqual([a.name for a in self.w.selected_accounts()], ['four'])
+
+    def test_no_divider_hides_its_side(self):
+        self.w.resize(1300, 800)
+        self.w.show()
+        self.app.processEvents()
+        self.assertLessEqual(self.w.width(), 1300)      # Presets / Macros used to force about 1600 x 1090
+        self.assertLessEqual(self.w.height(), 800)
+        self.assertGreater(self.w.vsplit.height() - self.w.hsplit.minimumSizeHint().height(), 250)     # log can grow
+        for split in (self.w.vsplit, self.w.hsplit):
+            for to in (0, 5000):
+                split.moveSplitter(to, 1)
+                self.assertGreater(min(split.sizes()), 100)
+
+    def test_a_side_hidden_by_an_older_version_comes_back(self):
+        self.assertEqual(main_window._split([0, 996], [760, 170]), [760, 170])
+        self.assertEqual(main_window._split([], [760, 170]), [760, 170])
+        self.assertEqual(main_window._split([500, 300], [760, 170]), [500, 300])
 
     def test_context_menu_names_the_action_and_disables_it_during_launch(self):
         self.w.model.running = {self.accs[0].id}

@@ -21,12 +21,17 @@ from .launch_pages import LaunchPage
 from .macros_page import MacrosPage
 from .my_sober_page import MySoberPage
 from .presets_page import PresetsPage
-from .settings_pages import AutomationSettings, HelpPage, PerfPage, SettingsPage
+from .settings_pages import AutomationSettings, HelpPage, PerfPage, SettingsPage, scrolled
 from .windows_page import WindowsPage
 from .accounts import AccountsMixin
 from .launching import LaunchMixin
 from .live import LiveMixin
 from .widgets import AccountCards, AccountTable, StatBlock, eyebrow
+
+
+def _split(saved: list, default: list) -> list:
+    """Saved sizes of the two sides of a divider. A side hidden by an older Cellar (0) comes back: use the default."""
+    return saved[:2] if len(saved) >= 2 and all(saved[:2]) else default
 
 
 class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
@@ -191,8 +196,11 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
                           ("Anti-AFK && rejoin", self.auto_settings), ("Windows", self.windows_page),
                           ("My Sober", self.my_sober_page), ("Performance", self.perf_page),
                           ("Settings", self.settings_page), ("Help", self.help_page)]
+        # These three do not scroll by themselves: the tallest one kept the window at 1607 x 1092 or more and the log
+        # from growing (it jumped from its smallest size to covering everything).
+        plain = (self.presets_page, self.macros_page, self.windows_page)
         for name, page in self.tab_pages:
-            self.tabs.addTab(page, name)
+            self.tabs.addTab(scrolled(page) if page in plain else page, name)
         self.tabs.currentChanged.connect(self._page_shown)
         self.accounts_page = left               # show_page(accounts_page) = the list (always on screen)
         # every place the command palette (Ctrl+K) can go to
@@ -203,13 +211,15 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         self.hsplit.addWidget(self.tabs)
         self.hsplit.setStretchFactor(0, 2)
         self.hsplit.setStretchFactor(1, 3)
-        self.hsplit.setSizes(store.settings.split[:2] if len(store.settings.split) >= 2 else [600, 900])
+        self.hsplit.setChildrenCollapsible(False)       # nothing can be dragged out of sight
+        self.hsplit.setSizes(_split(store.settings.split, [600, 900]))
         self.vsplit = QSplitter(Qt.Vertical)
         self.vsplit.addWidget(self.hsplit)
         self.vsplit.addWidget(logbox)
         self.vsplit.setStretchFactor(0, 1)
         self.vsplit.setStretchFactor(1, 0)
-        self.vsplit.setSizes(store.settings.split_v[:2] if len(store.settings.split_v) >= 2 else [760, 170])
+        self.vsplit.setChildrenCollapsible(False)
+        self.vsplit.setSizes(_split(store.settings.split_v, [760, 170]))
 
         body = QWidget()
         bv = QVBoxLayout(body)

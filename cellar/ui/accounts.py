@@ -24,13 +24,16 @@ class AccountsMixin:
         """select: account ids to select afterwards. Pass it when store.accounts was reordered: the current
         selection is read by row, and those rows now hold other accounts."""
         sel = select if select is not None else {a.id for a in self.selected_accounts()}
+        sm = self.table.selectionModel()
+        last = sm.currentIndex().data(ACCOUNT_ROLE)
         self.model.reload()
         self.apply_sort()
-        sm = self.table.selectionModel()
         for r in range(self.proxy.rowCount()):
             a = self.proxy.index(r, 0).data(ACCOUNT_ROLE)
             if a and a.id in sel:
                 sm.select(self.proxy.index(r, 0), QItemSelectionModel.Select | QItemSelectionModel.Rows)
+            if a and last and a.id == last.id:          # Shift+click and the arrow keys go on from here
+                sm.setCurrentIndex(self.proxy.index(r, 0), QItemSelectionModel.NoUpdate)
         self.refresh_groups()
         self.on_selection()
         self.autohide_columns()

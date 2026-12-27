@@ -73,6 +73,7 @@ class MacrosPage(QWidget):
                          "something else and your desktop stays yours. Record one from <i>View screen</i>, or write "
                          "it here. Automating input is against Roblox's rules - only on accounts you can lose."))
         split = QSplitter()
+        split.setChildrenCollapsible(False)
         left = QWidget()
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
