@@ -7,7 +7,7 @@ import threading
 import tempfile
 import time
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
 from . import crypto, log, paths
 from .models import Account, AppSettings, LiveInfo, from_dict, to_dict
@@ -18,6 +18,8 @@ password: Optional[str] = None        # None = keyring mode ('K')
 loaded = False                        # never overwrite the file until it loaded successfully
 _live = {}
 _save_lock = threading.RLock()
+# the UI sets this: save_failed("settings" | "accounts") when a file could not be written (any thread)
+save_failed: Callable[[str], None] = lambda what: None
 
 
 def live(a: Account) -> LiveInfo:
@@ -55,6 +57,14 @@ def load_settings() -> None:
             settings = from_dict(AppSettings, raw)
     except Exception as ex:
         log.error("load settings", ex)
+        raw = {}
+        keep = paths.SETTINGS_FILE.with_name("settings.json.broken")
+        try:                            # the next save would overwrite it with defaults: presets, macros, all gone
+            shutil.copy2(paths.SETTINGS_FILE, keep)
+            notices.append(f"Your settings file could not be read, so Cellar started with the default settings. The "
+                           f"old file is kept as {keep}. Your accounts are not affected.")
+        except OSError:
+            pass
     s = settings
     if raw and int(raw.get("settings_version", 1) or 1) < 2:
         _migrate_alt_defaults(s, raw)
@@ -130,6 +140,7 @@ def _save_settings() -> None:
         atomic_write(paths.SETTINGS_FILE, json.dumps(to_dict(settings), indent=1).encode("utf-8"), 0o600)
     except Exception as ex:
         log.error("save settings", ex)
+        save_failed("settings")
 
 
 # ---------------------------------------------------------------- accounts
@@ -233,6 +244,7 @@ def _save_accounts(fresh_provider: bool) -> bool:
         return True
     except Exception as ex:
         log.error("save accounts", ex)
+        save_failed("accounts")
         return False
 
 

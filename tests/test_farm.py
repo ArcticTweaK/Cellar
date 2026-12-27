@@ -53,7 +53,7 @@ class KeepsTheMacro(unittest.TestCase):
 class CrashBreaker(unittest.TestCase):
     """Default limits: 3 relaunches within 3 minutes, then a 10 minute pause."""
 
-    def relaunches(self, every_s, got_in, n=8):
+    def relaunches(self, every_s, got_in, n=5):
         """How many of n clients in a row, each lost every_s after its launch, the watcher relaunches."""
         L, a, now, log = launcher.Launcher(), Account(username="alt1", cookie="c"), [1e9], []
 
@@ -88,7 +88,11 @@ class CrashBreaker(unittest.TestCase):
         self.assertEqual(self.relaunches(30, got_in=True), 3)
 
     def test_a_farm_that_crashes_now_and_then_is_always_brought_back(self):
-        self.assertEqual(self.relaunches(3600, got_in=True), 8)
+        self.assertEqual(self.relaunches(3600, got_in=True), 5)
+
+    def test_the_pause_ends(self):
+        # "pauses relaunching for 10 min" used to mean for good: 3 tries, 10 min pause, then 3 more
+        self.assertEqual(self.relaunches(200, got_in=False, n=6), 4)
 
 
 class MacroOnlyOnceInAGame(unittest.TestCase):

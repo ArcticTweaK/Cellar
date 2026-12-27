@@ -84,6 +84,7 @@ class Launcher:
         self.lock = threading.RLock()
         self._breaker: Dict[str, _Breaker] = {}
         self._account_locks: Dict[str, threading.Lock] = {}
+        self._cancelled: set = set()        # account ids stopped while their launch was still being prepared
         self.logs = robloxlog.Watcher()
         self._pulse: Optional[threading.Thread] = None
         # the UI sets this: notify(kind, instance, text) for desktop notifications (called on worker threads)
@@ -246,7 +247,15 @@ class Launcher:
         if logf and n:
             logf(f"[{inst.account.name}] closed its Sober window.")
 
+    def _cancel_launch(self, account_id: str) -> None:
+        """Stop pressed while this account is still getting its ticket / profile / screen: nothing to close yet, so
+        _launch looks at this before it starts Sober (it used to open anyway)."""
+        lock = self._account_locks.get(account_id)
+        if lock and lock.locked():
+            self._cancelled.add(account_id)
+
     def stop_account(self, a: Account, logf: Optional[LogF] = None) -> None:
+        self._cancel_launch(a.id)
         for i in self.instances_of(a):
             self.stop_instance(i, logf)
         # a client of this account that survived an app restart
@@ -256,6 +265,8 @@ class Launcher:
             background.stop(_running_screen(a))
 
     def stop_all(self, logf: Optional[LogF] = None) -> int:
+        for account_id in list(self._account_locks):
+            self._cancel_launch(account_id)
         insts = self.snapshot()
         for i in insts:
             self.stop_instance(i, None)
@@ -306,6 +317,7 @@ class Launcher:
             logf(f"[{a.name}] is already being launched.")
             return False
         try:
+            self._cancelled.discard(a.id)
             return self._launch(a, spec, logf, macro)
         except Exception as ex:
             log.error("launch", ex)
@@ -407,6 +419,10 @@ class Launcher:
         uri = sober.build_uri(t.ticket, util.now_ms(), url, a.tracker_id)
         argv, env, unit = sober.build_command(uri, a, isolated, background.LINK if screen else None)
         log_file = (sober.profile_home(a) if isolated else paths.DATA_DIR) / "sober-output.log"
+        if a.id in self._cancelled:
+            background.stop(screen)
+            logf(who + "stopped before it started.")
+            return False
         try:
             proc = sober.spawn(argv, env, log_file)
         except Exception as ex:
@@ -424,6 +440,7 @@ class Launcher:
         for _ in range(180):                        # up to 90 s
             time.sleep(0.5)
             if inst.user_closed:                    # Stop / Stop all while it was starting: not a failure to report
+                self._cancelled.add(a.id)
                 logf(who + "stopped while it was starting.")
                 return False
             wp = sober.window_pid(a.tracker_id)
@@ -580,6 +597,8 @@ class Launcher:
                     self.stop_instance(i)           # user_closed: the watcher must not relaunch it a second time
                     time.sleep(2)
                     relaunched = self.launch(i.account, spec, logf, keep)
+                    if not relaunched:
+                        self._retry_later(i, spec, keep, logf)
                     if relaunched and s.webhook_relaunch:
                         webhook.send("Client rejoined", f"{i.account.name} rejoined after: {ev.describe()}.",
                                      webhook.YELLOW)
@@ -646,6 +665,23 @@ class Launcher:
         return n
 
     # ------------------------------------------------------------ watcher
+    def _retry_later(self, d: Instance, spec: LaunchSpec, macro: str, logf: LogF) -> None:
+        """A relaunch or rejoin failed (no ticket, Sober closed at once...): keep a record of the closed client, so
+        the watcher tries again at its next check. Without it one bad moment lost the account for good. The crash
+        breaker spaces the tries; Stop, removing the account or launching it yourself ends them."""
+        a = d.account
+        if a.id in self._cancelled or store.find_by_id(a.id) is None or self.instances_of(a):
+            return
+        li = store.live(a)
+        if li.cookie_bad or li.locked or not a.cookie:
+            logf(f"[{a.name}] is not tried again: Roblox does not accept its login. Log in again, then launch it.")
+            return
+        with self.lock:
+            self.instances.append(Instance(account=a, tracker=a.tracker_id, spec=spec.copy(), isolated=d.isolated,
+                                           place_id=d.place_id, out_since=d.out_since, reported=True, retry=True,
+                                           retry_macro=macro))
+        logf(f"[{a.name}] is tried again at the watcher's next check.")
+
     def low_ram_tick(self, logf: LogF) -> None:
         """Setting low_ram_close_mb: when free RAM falls below it, the most recently started alt is closed (never
         an account marked Full quality, i.e. your main) - before the kernel's OOM killer picks something itself."""
@@ -678,11 +714,11 @@ class Launcher:
                     webhook.send("Client closed", f"{d.account.name} — its Sober window disappeared unexpectedly.",
                                  webhook.RED)
         if not s.auto_relaunch:
-            for d in dead:
+            for d in [d for d in dead if not d.retry]:      # a failed rejoin after a kick is still tried again
                 self._remove(d)
-            return
+            dead = [d for d in dead if d.retry]
 
-        if s.watcher_use_presence:
+        if s.auto_relaunch and s.watcher_use_presence:
             for i in self.snapshot():
                 if (i.user_closed or i in dead or i.frozen or i.account.user_id <= 0
                         or time.time() - i.started < 150):
@@ -711,15 +747,22 @@ class Launcher:
             # Stop or account removal may happen while the network check is in flight.
             if d.user_closed or d not in self.snapshot():
                 continue
-            keep = macro_to_keep(d)
-            self._remove(d)
-            if not self.breaker_allows(d.account):
-                logf(f"Watcher: {d.account.name} keeps closing or not getting into a game - the crash breaker stopped "
-                     "relaunching it. Launch it yourself to try again.")
+            keep = macro_to_keep(d) or d.retry_macro
+            if not self.breaker_allows(d.account):          # its record stays: relaunched once the pause is over
+                self._release(d)
+                d.retry_macro = keep
+                if not d.paused_logged:
+                    d.paused_logged = True
+                    logf(f"Watcher: {d.account.name} keeps closing or not getting into a game - relaunching is paused "
+                         f"for up to {max(1, s.crash_breaker_cooldown_min)} min. Launch it yourself to try sooner, "
+                         "or press Stop to leave it closed.")
                 continue
+            self._remove(d)
             logf(f"Watcher: relaunching {d.account.name}..."
                  + (f" Macro '{keep}' starts again once it is back in." if keep else ""))
             relaunched = self.launch(d.account, again_spec(d), logf, keep)
+            if not relaunched:
+                self._retry_later(d, again_spec(d), keep, logf)
             gave_up = self.breaker_record(d.account, got_in=bool(d.place_id or not d.out_since))
             if relaunched and s.webhook_relaunch:
                 webhook.send("Client relaunched", f"{d.account.name} was brought back by the watcher.", webhook.YELLOW)

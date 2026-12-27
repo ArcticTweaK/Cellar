@@ -100,6 +100,7 @@ class AccountsMixin:
             a = self.proxy.index(r, 0).data(ACCOUNT_ROLE)
             if a and a.id in ids:
                 sm.select(self.proxy.index(r, 0), QItemSelectionModel.Select | QItemSelectionModel.Rows)
+                sm.setCurrentIndex(self.proxy.index(r, 0), QItemSelectionModel.NoUpdate)
 
     def main_account(self) -> Optional[Account]:
         """Whose friends fill 'Follow a friend', whose favourites fill 'Your games' and whose friends the friend
@@ -111,17 +112,66 @@ class AccountsMixin:
         return cands[0] if cands else None
 
     def context_menu(self, pos, view=None):
+        """What you do often is on the first level; the rest is in Organise and More (it was one list of 25+). Simple
+        mode leaves those two and the background tools out."""
         view = view or self.table
         sel = self.selected_accounts()
         if not sel:
             return
         leader = view.indexAt(pos).data(ACCOUNT_ROLE) or sel[0]
+        one = sel[0] if len(sel) == 1 else None
+        simple = store.settings.simple_mode
+        insts = [i for a in sel for i in self.launcher.instances_of(a)]
+        bg_insts = [i for i in insts if i.screen]
         m = QMenu(self)
         action = util.launch_action((a.id for a in sel), self.model.running)
         m.addAction(action, lambda: self.start_launch(sel)).setEnabled(not self.launching)
-        m.addAction("Stop", lambda: bg(lambda: [self.launcher.stop_account(a, self.log) for a in sel],
-                                      done=lambda _: self.update_running())).setEnabled(
-                                          any(a.id in self.model.running for a in sel))
+        # also for one that crashed and waits for its relaunch: Stop leaves it closed
+        m.addAction("Stop", self.stop_selected).setEnabled(
+            bool(insts) or any(a.id in self.model.running for a in sel))
+        if one and store.live(one).cookie_bad:
+            m.addAction("Log in again...", lambda: self.add_browser(one.username))
+        if len(bg_insts) == 1:
+            m.addAction("View screen", lambda: self.view_screen(bg_insts[0]))
+        elif bg_insts:
+            m.addAction("Screen wall", self.open_screen_wall)
+        elif one and one.id in self.model.running:
+            m.addAction("Focus its window", lambda: self.focus_account(one))
+        m.addSeparator()
+        if not simple:
+            self._screen_mode_menu(m, sel)
+        self._bring_menu(m, leader, sel)
+        if bg_insts:
+            if not simple:
+                mm = m.addMenu("Run macro")
+                for mac in store.settings.macros:
+                    mm.addAction(mac.name, lambda n=mac.name: [self.launcher.start_macro(i, n, self.log)
+                                                               for i in bg_insts])
+                if not store.settings.macros:
+                    mm.addAction("(none yet - see the Macros tab)").setEnabled(False)
+            # a macro that ran its rounds and ended keeps its record (i.macro): only a running one can be stopped
+            if any(i.macro and i.macro.running for i in bg_insts):
+                m.addAction("Stop macro", lambda: [self.launcher.stop_macro(i) for i in bg_insts])
+        alive = [i for i in insts if self.launcher.is_alive(i)]
+        if any(i.frozen for i in alive):
+            m.addAction("Resume", lambda: bg(lambda: [self.launcher.freeze(i, False, self.log)
+                                                      for i in alive if i.frozen]))
+        if not simple and any(not i.frozen for i in alive):
+            m.addAction("Freeze (pause the client)",
+                        lambda: bg(lambda: [self.launcher.freeze(i, True, self.log) for i in alive if not i.frozen]))
+        muted = all(self._volume_of(a) == 0 for a in sel)
+        m.addAction("Unmute" if muted else "Mute", lambda: self.set_volume(sel, 100 if muted else 0))
+        m.addSeparator()
+        m.addAction("Edit...", self.edit_selected)
+        m.addAction("Details", self.details_selected)
+        if not simple:
+            self._organise_menu(m, sel)
+            self._more_menu(m, sel, one)
+        m.addSeparator()
+        m.addAction("Remove", self.remove_selected)
+        popup(m, view.viewport().mapToGlobal(pos))
+
+    def _screen_mode_menu(self, m: QMenu, sel: List[Account]):
         sm = m.addMenu("Screen mode")
         sm.addAction("For the next launch").setEnabled(False)
         modes = {a.background for a in sel}
@@ -134,80 +184,55 @@ class AccountsMixin:
         sm.addAction("Apply saved mode now (restart clients)",
                      lambda: self.restart_screen_modes(sel)).setEnabled(
                          not self.launching and bool(self.screen_mode_pending(sel)))
+
+    def _bring_menu(self, m: QMenu, leader: Account, sel: List[Account]):
+        rest = [a for a in store.accounts if a is not leader]
+        if not rest:
+            return
         bm = m.addMenu(f"Bring accounts to {leader.name}'s server")
         others = [a for a in sel if a is not leader]
         if others:
             bm.addAction(f"The {len(others)} other selected account(s)", lambda: self.bring_here(leader, others))
-        for g in sorted({a.group for a in store.accounts if a.group and a is not leader}):
-            accs = [a for a in store.accounts if a.group == g and a is not leader]
+        for g in sorted({a.group for a in rest if a.group}):
+            accs = [a for a in rest if a.group == g]
             bm.addAction(f"Group '{g}' ({len(accs)})", lambda accs=accs: self.bring_here(leader, accs))
-        rest = [a for a in store.accounts if a is not leader]
-        if rest:
-            bm.addAction(f"All other accounts ({len(rest)})", lambda: self.bring_here(leader, rest))
-        bg_insts = [i for a in sel for i in self.launcher.instances_of(a) if i.screen]
-        if len(sel) == 1 and not bg_insts:
-            m.addAction("Focus its window", lambda: self.focus_account(sel[0]))
-        if bg_insts:
-            m.addSeparator()
-            if len(bg_insts) == 1:
-                m.addAction("View screen", lambda: self.view_screen(bg_insts[0]))
-            m.addAction("Screen wall (all background accounts)", self.open_screen_wall)
-            mm = m.addMenu("Run macro")
-            for mac in store.settings.macros:
-                mm.addAction(mac.name, lambda n=mac.name: [self.launcher.start_macro(i, n, self.log) for i in bg_insts])
-            if not store.settings.macros:
-                mm.addAction("(none yet - see the Macros tab)").setEnabled(False)
-            # a macro that ran its rounds and ended keeps its record (i.macro): only a running one can be stopped
-            if any(i.macro and i.macro.running for i in bg_insts):
-                m.addAction("Stop macro", lambda: [self.launcher.stop_macro(i) for i in bg_insts])
-        insts = [i for a in sel for i in self.launcher.instances_of(a) if self.launcher.is_alive(i)]
-        if insts:
-            if any(not i.frozen for i in insts):
-                m.addAction("Freeze (pause the client)",
-                            lambda: bg(lambda: [self.launcher.freeze(i, True, self.log) for i in insts if not i.frozen]))
-            if any(i.frozen for i in insts):
-                m.addAction("Resume", lambda: bg(lambda: [self.launcher.freeze(i, False, self.log)
-                                                          for i in insts if i.frozen]))
-        if len(sel) == 1:
-            m.addAction("Use in my normal Sober", lambda: self.use_in_main_sober(sel[0]))
-        if any(store.live(a).cookie_bad for a in sel) and len(sel) == 1:
-            m.addAction("Log in again...", lambda: self.add_browser(sel[0].username))
-        m.addAction("Add to app menu (launch shortcut)", lambda: self.add_shortcuts(sel))
-        muted = all(self._volume_of(a) == 0 for a in sel)
-        m.addAction("Unmute" if muted else "Mute", lambda: self.set_volume(sel, 100 if muted else 0))
+        bm.addAction(f"All other accounts ({len(rest)})", lambda: self.bring_here(leader, rest))
+
+    def _organise_menu(self, m: QMenu, sel: List[Account]):
+        om = m.addMenu("Organise")
         pin = not all(a.pinned for a in sel)
-        m.addAction("Pin to top" if pin else "Unpin", lambda: self.set_pinned(sel, pin))
-        cm = m.addMenu(theme.tag_icon(sel[0].color if len({a.color for a in sel}) == 1 else ""), "Colour tag")
+        om.addAction("Pin to top" if pin else "Unpin", lambda: self.set_pinned(sel, pin))
+        if self.sort.currentData() == "Manual":
+            om.addAction("Move up", lambda: self.move_selected(-1))
+            om.addAction("Move down", lambda: self.move_selected(1))
+        om.addSection("Colour tag")
         now = {a.color for a in sel}
         for key, label in [("", "None")] + [(k, t[0]) for k, t in theme.TAGS.items()]:
             # a check mark: with the swatch icon the style draws no check box for checkable actions
-            cm.addAction(theme.tag_icon(key), label + ("  ✓" if now == {key} else ""),
+            om.addAction(theme.tag_icon(key), label + ("  ✓" if now == {key} else ""),
                          lambda key=key: self.set_color(sel, key))
-        m.addSeparator()
-        m.addAction("Edit...", self.edit_selected)
-        m.addAction("Details", self.details_selected)
-        if len(sel) == 1:
-            m.addAction("History (what it played)...", lambda: self.open_history(sel[0]))
-            m.addAction("Roblox log...", lambda: self.open_roblox_log(sel[0]))
-        if len(sel) == 1 and sel[0].user_id:
-            from .launch_pages import open_url
-            m.addAction("Open profile on roblox.com",
-                        lambda: open_url(f"https://www.roblox.com/users/{sel[0].user_id}/profile"))
-        m.addAction("Copy cookie", lambda: self.copy([a.cookie for a in sel]))
-        m.addAction("Copy username", lambda: self.copy([a.username for a in sel]))
-        m.addAction("Export to a file...", lambda: self.export_accounts(sel))
-        m.addSeparator()
-        if self.sort.currentData() == "Manual":
-            m.addAction("Move up", lambda: self.move_selected(-1))
-            m.addAction("Move down", lambda: self.move_selected(1))
-            m.addSeparator()
-        if len(sel) == 1:
-            m.addAction("Open its Sober profile folder", lambda: sober.open_folder(sober.profile_app(sel[0])
-                                                                                 if sober.profile_app(sel[0]).exists() else paths.PROFILES_DIR))
-        m.addAction("Reset Sober profile", self.reset_selected_profiles)
-        m.addSeparator()
-        m.addAction("Remove", self.remove_selected)
-        popup(m, view.viewport().mapToGlobal(pos))
+
+    def _more_menu(self, m: QMenu, sel: List[Account], one: Optional[Account]):
+        mm = m.addMenu("More")
+        if one:
+            mm.addAction("Use in my normal Sober", lambda: self.use_in_main_sober(one))
+            mm.addAction("History (what it played)...", lambda: self.open_history(one))
+            mm.addAction("Roblox log...", lambda: self.open_roblox_log(one))
+            if one.user_id:
+                from .launch_pages import open_url
+                mm.addAction("Open profile on roblox.com",
+                             lambda: open_url(f"https://www.roblox.com/users/{one.user_id}/profile"))
+            mm.addSeparator()
+        mm.addAction("Copy username", lambda: self.copy([a.username for a in sel]))
+        mm.addAction("Copy cookie", lambda: self.copy([a.cookie for a in sel]))
+        mm.addAction("Export to a file...", lambda: self.export_accounts(sel))
+        mm.addAction("Add to app menu (launch shortcut)", lambda: self.add_shortcuts(sel))
+        mm.addSeparator()
+        if one:
+            folder = sober.profile_app(one)
+            mm.addAction("Open its Sober profile folder",
+                         lambda: sober.open_folder(folder if folder.exists() else paths.PROFILES_DIR))
+        mm.addAction("Reset Sober profile", self.reset_selected_profiles)
 
     def open_history(self, a: Optional[Account] = None):
         from .launch_pages import HistoryDialog
@@ -490,7 +515,10 @@ class AccountsMixin:
                                                 "Accounts file (*.dat);;All files (*)")
         if not fn:
             return
-        raw = Path(fn).read_bytes()
+        try:
+            raw = Path(fn).read_bytes()
+        except OSError as ex:
+            return warn(self, "Import", f"Could not read that file: {ex}")
         if raw[:1] == b"D":
             warn(self, "Import", "This file is encrypted with Windows DPAPI and can only be opened on that Windows PC.\n\n"
                  "In the Windows app set a password (Settings > Encryption), then copy accounts.dat again.")
@@ -568,7 +596,7 @@ class AccountsMixin:
 
         def work():
             return ("\n\n" + "-" * 40 + "\n\n").join(api.details(a) for a in sel)
-        bg(work, done=d.set_text)
+        bg(work, done=d.set_text, err=lambda ex: d.set_text(f"Could not load the details: {ex}"))
         d.exec()
 
     def reset_selected_profiles(self):
@@ -644,8 +672,7 @@ class AccountsMixin:
         def done(n):
             if n:
                 self.model.forget_icons()
-                self.model.reload()
-                self.apply_sort()
+                self.refresh_accounts()         # keeps the selection (a plain reload dropped it)
         bg(work, done=done)
 
     def autohide_columns(self):

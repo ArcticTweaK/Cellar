@@ -202,8 +202,13 @@ class PresetsPage(QWidget):
 
     def delete(self):
         p = self.selected()
-        if p and ask(self, "Delete preset", f"Delete the preset '{p.name}'?"):
+        used = [sc for sc in store.settings.schedules if p and sc.preset == p.name]
+        if p and ask(self, "Delete preset", f"Delete the preset '{p.name}'?"
+                     + (f"\n\nIts {len(used)} schedule(s) are deleted too." if used else "")):
             store.settings.presets.remove(p)
+            for sc in used:
+                store.settings.schedules.remove(sc)
+            self.sched.fill()
             if store.settings.startup_preset == p.name:
                 store.settings.startup_preset = ""
             store.save_settings()

@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLin
 
 from .. import macros, store, theme
 from ..models import Macro, MacroSchedule
-from .common import btn, group, hint, ui
+from .common import ask, btn, group, hint, ui
 from .schedules import ScheduleBox
 
 
@@ -74,7 +74,7 @@ class MacrosPage(QWidget):
                          "it here. Automating input is against Roblox's rules - only on accounts you can lose."))
         split = QSplitter()
         split.setChildrenCollapsible(False)
-        left = QWidget()
+        self.left = left = QWidget()
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
         self.list = QListWidget()
@@ -103,26 +103,39 @@ class MacrosPage(QWidget):
         top.addWidget(QLabel("Name"))
         self.name = QLineEdit()
         top.addWidget(self.name, 1)
+        self.unsaved = QLabel(theme.span("warn", "● Not saved"))
+        self.unsaved.setVisible(False)
+        top.addWidget(self.unsaved)
+        rv.addLayout(top)
+        ticks = QHBoxLayout()
         self.loop = QCheckBox("Loop until stopped")
-        top.addWidget(self.loop)
+        ticks.addWidget(self.loop)
         self.resume = QCheckBox("Start again after a rejoin")
         self.resume.setToolTip("When Cellar rejoins this account after a kick or relaunches it after a crash, this "
                                "macro starts again once it is back in.\nThe character is at the spawn then, not "
                                "where you left it: only tick this if the macro is safe to run from there\n(no "
                                "clicks at fixed places that could hit a shop or a purchase prompt, no walking).")
-        top.addWidget(self.resume)
-        rv.addLayout(top)
+        ticks.addWidget(self.resume)
+        ticks.addStretch(1)
+        rv.addLayout(ticks)
+        self._shown = None              # the macro in the editor
+        self._base: tuple = ()          # what the editor held when it was opened (or saved)
+        self._drafts: dict = {}         # id(macro) -> (macro, edits not saved yet): switching away used to drop them
         self.text = QPlainTextEdit()
         self.text.setFont(theme.mono_font())
         self.text.setPlaceholderText("tap space\nwait 1000")
         self.hl = MacroHighlighter(self.text.document())
         self._live = QTimer(self, singleShot=True, interval=400, timeout=lambda: self._check(live=True))
         self.text.textChanged.connect(self._live.start)
+        self.text.textChanged.connect(self._mark_unsaved)
+        self.name.textChanged.connect(self._mark_unsaved)
+        self.loop.toggled.connect(self._mark_unsaved)
+        self.resume.toggled.connect(self._mark_unsaved)
         rv.addWidget(self.text, 1)
         self.result = QLabel("")
         self.result.setWordWrap(True)
         rv.addWidget(self.result)
-        row = QHBoxLayout()
+        row, line = QHBoxLayout(), QHBoxLayout()        # two rows: one was wider than a 1366 px screen leaves
         self.run_buttons = []
         for text, fn, tip in (("Save", self._save, ""), ("Run on selected accounts", self._run, ""),
                               ("Run once (test)", self._run_once, "Runs the text as it is now, once, saved or not"),
@@ -132,9 +145,10 @@ class MacrosPage(QWidget):
             b = QPushButton(text)
             b.clicked.connect(fn)
             b.setToolTip(tip)
-            row.addWidget(b)
+            (line if fn in (self._run_once, self._step) else row).addWidget(b)
             self.run_buttons.append(b)
         rv.addLayout(row)
+        rv.addLayout(line)
         # step by step: what comes next, Next step / Stop (shown while stepping)
         self.step_bar = QWidget()
         sb = QHBoxLayout(self.step_bar)
@@ -152,6 +166,13 @@ class MacrosPage(QWidget):
         QShortcut(QKeySequence("F10"), self, self._next)
         help_ = QLabel("<pre>" + macros.HELP.replace("&", "&amp;").replace("<", "&lt;") + "</pre>")
         help_.setTextInteractionFlags(help_.textInteractionFlags())
+        help_.setVisible(False)
+        show_help = QPushButton("What can I write?")
+        show_help.setCheckable(True)
+        show_help.setToolTip("Every step a macro can do, with an example")
+        show_help.toggled.connect(help_.setVisible)
+        line.addWidget(show_help)
+        line.addStretch(1)
         rv.addWidget(help_)
         split.addWidget(right)
         split.setSizes([220, 700])
@@ -186,12 +207,29 @@ class MacrosPage(QWidget):
         r = self.list.currentRow()
         return store.settings.macros[r] if 0 <= r < len(store.settings.macros) else None
 
+    def _values(self) -> tuple:
+        return self.name.text(), self.loop.isChecked(), self.resume.isChecked(), self.text.toPlainText()
+
+    def _put(self, name: str, loop: bool, resume: bool, text: str):
+        self.name.setText(name)
+        self.loop.setChecked(loop)
+        self.resume.setChecked(resume)
+        self.text.setPlainText(text)
+
+    def _mark_unsaved(self, *_):
+        self.unsaved.setVisible(self._shown is not None and self._values() != self._base)
+
     def _pick(self, _row):
-        m = self._current()
-        self.name.setText(m.name if m else "")
-        self.loop.setChecked(m.loop if m else True)
-        self.resume.setChecked(m.resume if m else False)
-        self.text.setPlainText(m.text if m else "")
+        old = self._shown
+        if old is not None and self._values() != self._base and any(m is old for m in store.settings.macros):
+            self._drafts[id(old)] = (old, self._values())
+        m = self._shown = self._current()
+        self._put(*((m.name, m.loop, m.resume, m.text) if m else ("", True, False, "")))
+        self._base = self._values()
+        draft = self._drafts.pop(id(m), None)
+        if draft:
+            self._put(*draft[1])
+        self._mark_unsaved()
         self.result.setText("")
 
     def _unique(self, base: str) -> str:
@@ -217,10 +255,24 @@ class MacrosPage(QWidget):
 
     def _delete(self):
         m = self._current()
-        if m:
-            store.settings.macros.remove(m)
-            store.save_settings()
-            self.load()
+        if not m:
+            return
+        accs = [a for a in store.accounts if a.auto_macro == m.name]
+        used = [sc for sc in store.settings.macro_schedules if sc.macro == m.name]
+        also = ([f"{len(accs)} account(s) start it at launch"] if accs else []) + (
+            [f"{len(used)} schedule(s) run it"] if used else [])
+        if not ask(self, "Delete macro", f"Delete the macro '{m.name}'?"
+                   + (f"\n\n{' and '.join(also)}: that goes too." if also else "")):
+            return
+        store.settings.macros[:] = [x for x in store.settings.macros if x is not m]
+        store.settings.macro_schedules[:] = [sc for sc in store.settings.macro_schedules if sc.macro != m.name]
+        for a in accs:
+            a.auto_macro = ""
+        store.save_settings()
+        if accs:
+            store.save_accounts()
+        self.sched.fill()
+        self.load()
 
     # ---- share
     def _export(self):
@@ -312,6 +364,7 @@ class MacrosPage(QWidget):
         store.save_settings()
         store.save_accounts()
         self.sched.fill()
+        self._base = self._values()
         self.load(name)
         self.result.setText("Saved.")
         return True
@@ -360,6 +413,7 @@ class MacrosPage(QWidget):
         if not self.mw.launcher.start_macro_text(inst, name, self.text.toPlainText(), False, self.mw.log, on_step):
             return
         self._stepping, self._step_n = inst, 0
+        self.left.setEnabled(False)
         self.text.setReadOnly(True)             # the highlighted line must stay the line that runs
         for b in self.run_buttons:
             b.setEnabled(False)
@@ -403,6 +457,7 @@ class MacrosPage(QWidget):
             self.mw.launcher.stop_macro(inst)
         self.text.setExtraSelections([])
         self.text.setReadOnly(False)
+        self.left.setEnabled(True)
         for b in self.run_buttons:
             b.setEnabled(True)
         self.step_bar.setVisible(False)

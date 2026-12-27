@@ -104,6 +104,10 @@ class SetupWizard(Dialog):
                           "check that your system has what it needs, and add your accounts.")
         self.picker = ThemePicker(store.settings.theme, self._pick_theme)
         v.addWidget(scrolled(self.picker), 1)
+        simple = QCheckBox("Simple mode: only the basics (you can show everything later with one click)")
+        simple.setChecked(store.settings.simple_mode)
+        simple.toggled.connect(self.mw.set_simple_mode)
+        v.addWidget(simple)
         v.addWidget(hint("You can change this any time in Settings."))
         return w
 
@@ -199,16 +203,17 @@ class SetupWizard(Dialog):
     def _done(self):
         w, v = self._page("You're set", "")
         tips = [
-            ("Play", "On <b>Accounts</b>, select accounts (Ctrl / Shift for several), pick a game (Your games or "
-                     "Search game...) and press <b>Launch selected</b>. Or press Play on roblox.com - turn that on "
+            ("Play", "Select accounts in the list (Ctrl / Shift for several), pick a game on the <b>Launch</b> tab "
+                     "and press the big launch button. Or press Play on roblox.com - turn that on "
                      "in Settings > Launching."),
-            ("Background", "Right-click an account > Edit > <b>Run in the background</b> to run it on an invisible "
+            ("Background", "Right-click an account > <b>Screen mode</b> > Background screens to run it on an invisible "
                            "screen - nothing appears on your desktop. Right-click > View screen to watch it."),
             ("Presets", "Save a whole setup (accounts, games, window places) as a preset and start it in one click "
-                        "(Automation)."),
+                        "(Presets tab)."),
             ("Stay safe", "Give every account a verified email and 2-step verification. Running several clients "
                           "and macros is against Roblox's rules - use your own accounts at your own risk."),
-            ("Help", "Help (the ? at the top right) explains everything; Settings > System check shows what your computer has."),
+            ("Help", "The Help tab explains everything, <b>Ctrl+K</b> finds any account, tab or setting, and Settings > App > "
+                     "System check shows what your computer has."),
         ]
         for t, d in tips:
             v.addWidget(hint(f"<b style='color: {theme.c('text')}'>{t}</b> &nbsp;{d}"))

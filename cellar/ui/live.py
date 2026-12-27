@@ -11,7 +11,7 @@ import shiboken6
 from PySide6.QtWidgets import QSystemTrayIcon
 
 from .. import (APP_ID, APP_NAME, __version__, antiafk, api, background, log, sessions, sober, store, theme,
-               updates, usage)
+               updates, usage, util)
 from ..models import Instance, LaunchSpec
 from .common import bg, info, warn
 from .dialogs import ReleaseNotesDialog
@@ -25,6 +25,9 @@ class LiveMixin:
         self.model.running = {i.account.id for i in alive}
         if sessions.close_missing(store.settings.history, self.model.running):     # its window is gone
             store.save_settings()
+        s = store.settings
+        self.model.waiting = {i.account.id for i in self.launcher.snapshot()
+                              if (s.auto_relaunch or i.retry) and not i.user_closed} - self.model.running
         self.model.frozen = {i.account.id for i in alive if i.frozen}
         self.model.macro = {i.account.id for i in alive if i.macro and i.macro.running}
         self.model.refresh_status()
@@ -241,7 +244,8 @@ class LiveMixin:
         for i in self.launcher.alive_instances():
             a = i.account
             vol = a.volume if a.volume >= 0 else (0 if s.mute_alts and not a.full_quality else 100)
-            if i.pid and (vol != 100 or a.volume >= 0 or s.mute_alts):
+            # audio.changed(): Mute alts was just turned off - what Cellar muted has to be set back
+            if i.pid and (vol != 100 or a.volume >= 0 or s.mute_alts or audio.changed()):
                 cg = usage.cgroup_of(i.pid)
                 if cg:
                     targets[cg] = (vol == 0, vol / 100)
@@ -366,7 +370,7 @@ class LiveMixin:
             for i in insts:
                 png = background.grab_png(i.screen)
                 if png:
-                    with open(os.path.join(folder, f"{i.account.name}.png"), "wb") as f:
+                    with open(os.path.join(folder, f"{util.file_name(i.account.name)}.png"), "wb") as f:
                         f.write(png)
                     saved += 1
                 else:

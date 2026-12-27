@@ -394,6 +394,7 @@ class AppSettings:
     close_to_tray: bool = True
     ui_tab: int = 0                 # unused since the tools layout (Cellar always opens on Accounts); kept for old files
     ui_sort: str = "Manual"
+    simple_mode: bool = False       # only the basics: fewer tabs, settings and right-click entries
     accounts_view: str = "table"    # the account list: table | cards
     ui_header: str = ""             # QHeaderView.saveState(), base64
     win_w: int = 1360
@@ -452,4 +453,7 @@ class Instance:
     out_since: float = 0.0      # not in a game since (0 = in one) - from the Roblox log; farm health alerts
     still_hash: str = ""        # background screen picture at the last health check, and since when it is the same
     still_since: float = 0.0
+    retry: bool = False         # a relaunch / rejoin failed: the watcher tries again (Launcher._retry_later)
+    retry_macro: str = ""       # the macro to start again when that works
+    paused_logged: bool = False  # "the crash breaker paused it" already logged
     alerted: str = ""           # the farm health alert already sent for the current trouble ("idle" / "still")

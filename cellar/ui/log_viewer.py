@@ -117,6 +117,8 @@ class RobloxLogDialog(Dialog):
         from pathlib import Path
 
         def done(res):
+            if path != self.file.currentData():     # another file was picked meanwhile
+                return
             self.lines, self.total = res
             self._render()
         bg(robloxlog.read_log, Path(path), done=done)

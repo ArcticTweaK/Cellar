@@ -55,6 +55,11 @@ def trunc(s: str, n: int) -> str:
     return s if len(s) <= n else s[:n] + "..."
 
 
+def file_name(s: str) -> str:
+    """An account name as part of a file name (an alias may hold a "/")."""
+    return re.sub(r"[/\\\0]", "_", s).strip(". ") or "account"
+
+
 def natural_key(s: str):
     """"account3" sorts before "account10"."""
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", s or "")]

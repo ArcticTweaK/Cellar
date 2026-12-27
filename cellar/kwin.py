@@ -6,9 +6,11 @@ minimize and un-decorate windows. Results come back through a D-Bus method this 
 (callDBus from the script into our KWinBridge object).
 """
 
+import atexit
 import itertools
 import json
 import os
+import shutil
 import tempfile
 from dataclasses import dataclass
 from typing import Dict, List, Optional
@@ -78,6 +80,7 @@ class KWin:
         self.registered = False
         self._seq = itertools.count(1)
         self._tmpdir = tempfile.mkdtemp(prefix="cellar-kwin-")
+        atexit.register(shutil.rmtree, self._tmpdir, ignore_errors=True)    # one stayed in /tmp per start
         try:
             self.registered = self.bus.registerService(SERVICE) and \
                 self.bus.registerObject(OBJ_PATH, self.receiver, QDBusConnection.ExportAllSlots)

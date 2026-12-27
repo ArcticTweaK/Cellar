@@ -107,13 +107,14 @@ the real running app was ~450 MB after hours.
       using cached volume settings.
 - [x] Reversed wait ranges, negative key holds and invalid scroll directions are caught in the macro editor;
       zero-time waits/holds no longer bypass the loop's pause check.
-- [ ] **M** Recovery queue: retry a failed automatic relaunch with bounded backoff, clear pending/retrying state,
-      and cancellation when the user stops/removes the account. Current automatic launch failures can drop the
-      dead record, leaving no further retry (manual launch still works).
-- [ ] **M** Launch cancellation across all stages: cancel ticket/profile preparation and an in-progress Sober
-      startup, with one final cancelled result; coordinate Stop, schedules and watcher actions per account.
-- [ ] **S** Show save failures on account edits/import/removal too (save_accounts now returns success/failure;
-      most existing callers still only log write errors).
+- [x] **M** Recovery queue (1.3.6): a failed automatic relaunch or rejoin keeps a record of the closed client and is
+      tried again at the watcher's next check; the crash breaker spaces the tries and now really resumes after its
+      pause. Stop, removing the account or a refused login ends it; the list says "Closed - relaunching soon".
+- [x] **M** Launch cancellation (1.3.6): Stop / Stop all while the ticket, profile or screen is prepared stops the
+      launch before Sober starts (a request already on its way is finished first).
+- [x] **S** Save failures of settings and accounts show a message in the window, not only a log line (1.3.6).
+- [x] **M** Less clutter (1.3.6): right-click menu with Organise and More, simple mode, parts on the Settings and
+      Performance tabs, a search over every setting (Settings tab + Ctrl+K).
 - [ ] **M** Real-user release matrix: overnight recovery, network outage/reconnect, mixed main+alts, password /
       keyring failures, and users on other desktops. Automated tests cannot establish these all work in the wild.
 

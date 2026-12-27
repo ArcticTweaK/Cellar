@@ -655,7 +655,7 @@ class LaunchPage(QWidget):
             self.friends_title.setText((f"{a.name}'s friends online - {len(fr)}" if fr else
                                         f"None of {a.name}'s friends is online right now").upper())
             bg(_friend_avatars, [f.user_id for f in fr[:80]], done=lambda n: n and self._show_friends(fr))
-        bg(api.friends, a.cookie, a.user_id, done=done, err=lambda _: self.b_friends.setEnabled(True))
+        bg(api.friends, a.cookie, a.user_id, done=done, err=lambda ex: done(([], str(ex))))
 
     def _show_friends(self, fr):
         self.friend_list.clear()

@@ -17,7 +17,8 @@ _repeat = 0
 def init() -> None:
     try:
         if paths.LOG_FILE.exists() and paths.LOG_FILE.stat().st_size > 512 * 1024:
-            paths.LOG_FILE.unlink()
+            # the last one is kept: what went wrong yesterday is what a bug report needs
+            paths.LOG_FILE.replace(paths.LOG_FILE.with_name("log-old.txt"))
     except OSError:
         pass
 

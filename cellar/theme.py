@@ -315,6 +315,7 @@ QLabel#pill[state="warn"] { color: $warn; background: $warn_soft; border: 1px so
 QLabel#pill[state="bad"]  { color: $bad;  background: $bad_soft;  border: 1px solid $bad_line; }
 QLabel#pill[state="off"]  { color: $muted; background: transparent; border: 1px solid $border; }
 QLabel#selection { padding: 2px 0; }
+QWidget#found { background: transparent; border: 2px solid $accent; border-radius: 8px; }
 """)
 
 _FULL = Template("""

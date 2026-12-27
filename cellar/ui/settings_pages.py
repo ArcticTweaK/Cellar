@@ -7,8 +7,9 @@ import sys
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
-from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QGridLayout, QLabel, QLineEdit, QPlainTextEdit,
-                               QScrollArea, QTextBrowser, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea, QStackedWidget,
+                               QTextBrowser, QVBoxLayout, QWidget)
 
 from .. import (APP_ID, APP_NAME, AUTHOR, __version__, antiafk, crypto, gfx, paths, playlink, sober, store, theme,
                webhook)
@@ -129,6 +130,56 @@ def scrolled(w: QWidget) -> QScrollArea:
     return s
 
 
+class Sections(QWidget):
+    """A long tab as a few named parts: a row of buttons shows one part's boxes at a time. parts: [(name, [boxes])];
+    every box stays a child of the page, so nothing has to know where it is (reveal() opens the right part)."""
+
+    def __init__(self, inner: QWidget, parts: list):
+        super().__init__()
+        self.parts = parts
+        self.hidden: set = set()            # boxes left out in simple mode
+        self.current = 0
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        self.bar = QHBoxLayout()
+        self.bar.setContentsMargins(8, 8, 8, 0)
+        self.group = QButtonGroup(self)
+        for i, (name, _) in enumerate(parts):
+            b = QPushButton(name)
+            b.setObjectName("seg")
+            b.setCheckable(True)
+            self.group.addButton(b, i)
+            self.bar.addWidget(b)
+        self.bar.addStretch(1)
+        self.group.idClicked.connect(self.show_part)
+        v.addLayout(self.bar)
+        self.scroll = scrolled(inner)
+        v.addWidget(self.scroll, 1)
+        self.show_part(0)
+
+    def show_part(self, i: int):
+        self.current = i
+        self.group.button(i).setChecked(True)
+        for n, (_, boxes) in enumerate(self.parts):
+            for b in boxes:
+                b.setVisible(n == i and b not in self.hidden)
+            self.group.button(n).setVisible(any(b not in self.hidden for b in boxes))
+        self.scroll.verticalScrollBar().setValue(0)
+
+    def leave_out(self, boxes):
+        self.hidden = set(boxes)
+        if all(b in self.hidden for b in self.parts[self.current][1]):
+            self.current = 0
+        self.show_part(self.current)
+
+    def reveal(self, w: QWidget):
+        for n, (_, boxes) in enumerate(self.parts):
+            for b in boxes:
+                if b is w or b.isAncestorOf(w):
+                    self.hidden.discard(b)
+                    self.show_part(n)
+
+
 def _follows(master, widgets) -> None:
     """Options that only matter while `master` is ticked are greyed out otherwise."""
     for w in widgets:
@@ -205,6 +256,7 @@ class PerfPage(QWidget, _Bound):
                                 floor=2**29)
         f.addRow(row(self.g_cpu, self.g_mem, stretch=False))
         v.addWidget(g)
+        g_hour = g
 
         g, f = group("Frame rate (alts)")
         f.addRow("FPS cap", self.bind(spin(0, 1000, S().fps_cap, special="same as my normal Sober",
@@ -215,6 +267,7 @@ class PerfPage(QWidget, _Bound):
                                                "RAM each either way, so RAM sets how many alts fit. OpenGL used "
                                                "about 35% less graphics memory per alt than Vulkan."), S, "fps_cap"))
         v.addWidget(g)
+        g_fps = g
 
         g, f = group("Roblox graphics for alts (Fast Flags)")
         self.preset = self.bind(combo([(k, gfx.PRESET_LABELS[k]) for k in gfx.PRESETS], G().preset), G, "preset",
@@ -240,6 +293,7 @@ class PerfPage(QWidget, _Bound):
                                G().write_unlisted), G, "write_unlisted"))
         f.addRow(row(btn("Preview what will be written", self.preview_flags)))
         v.addWidget(g)
+        g_gfx = g
 
         g, f = group("Sober options")
         f.addRow("Renderer", self.bind(combo([(False, "Vulkan (Sober's default)"),
@@ -254,6 +308,7 @@ class PerfPage(QWidget, _Bound):
                            "server_location_indicator_enabled"))
         f.addRow(self.bind(chk("Discord Rich Presence", SO().discord_rpc_enabled), SO, "discord_rpc_enabled"))
         v.addWidget(g)
+        g_sober = g
 
         g, f = group("CPU and memory")
         f.addRow("CPU priority of alts", self.bind(combo([("Normal", "Normal"), ("BelowNormal", "Below normal"),
@@ -280,6 +335,7 @@ class PerfPage(QWidget, _Bound):
         self.fit.setWordWrap(True)
         f.addRow(self.fit)
         v.addWidget(g)
+        g_mem = g
 
         g, f = group("Freeze (right-click a running account)")
         f.addRow(self.bind(chk("Keep frozen accounts connected (wake them for a moment now and then)",
@@ -296,7 +352,9 @@ class PerfPage(QWidget, _Bound):
         v.addStretch(1)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(scrolled(inner))
+        self.sections = Sections(inner, [("CPU and memory", [g_hour, g_mem, g]), ("Speed and graphics", [g_fps, g_gfx]),
+                                         ("Sober", [g_sober])])
+        lay.addWidget(self.sections)
 
     def update_fit(self, per_alt: int, measured: bool):
         """'How many more alts fit' from free memory and what an alt uses (measured on this PC when one runs)."""
@@ -309,7 +367,7 @@ class PerfPage(QWidget, _Bound):
         n = max(0, int((free - keep) // max(per_alt, 1)))
         self.fit.setText(f"<b>About {n} more alt{'s' if n != 1 else ''} fit</b> in the {free / 2**30:.1f} GB free now "
                          f"({per_alt / 2**30:.1f} GB per alt, {'measured on your alts' if measured else 'typical'}; "
-                         "1 GB kept for your desktop).")
+                         f"{keep / 2**30:.3g} GB kept free).")
 
     def _preset_changed(self):
         if self._loading:
@@ -360,12 +418,12 @@ class AutomationSettings(QWidget, _Bound):
                                                        "server."), S, "rejoin_on_kick"))
         f.addRow(self.bind(chk("Also relaunch accounts that are no longer in a game (presence check)",
                                S().watcher_use_presence), S, "watcher_use_presence"))
-        f.addRow(self.bind(chk("Crash breaker: stop relaunching an account that keeps crashing", S().crash_breaker),
+        f.addRow(self.bind(chk("Crash breaker: pause relaunching an account that keeps crashing", S().crash_breaker),
                            S, "crash_breaker"))
-        f.addRow("Give up after", row(self.bind(spin(1, 50, S().crash_breaker_max, suffix=" relaunches"), S, "crash_breaker_max"),
+        f.addRow("Pause after", row(self.bind(spin(1, 50, S().crash_breaker_max, suffix=" relaunches"), S, "crash_breaker_max"),
                                       QLabel("within"),
                                       self.bind(spin(1, 120, S().crash_breaker_window_min, suffix=" min"), S, "crash_breaker_window_min"),
-                                      QLabel("retry after"),
+                                      QLabel("try again after"),
                                       self.bind(spin(1, 600, S().crash_breaker_cooldown_min, suffix=" min"), S, "crash_breaker_cooldown_min")))
         v.addWidget(g)
 
@@ -419,7 +477,17 @@ class SettingsPage(QWidget, _Bound):
         inner = QWidget()
         v = QVBoxLayout(inner)
 
-        g, f = group("Appearance")
+        boxes = {}
+        g, f = boxes["simple"] = group("How much Cellar shows")
+        self.simple = chk("Simple mode - only the basics", S().simple_mode,
+                          lambda on: self.mw.set_simple_mode(on))
+        f.addRow(self.simple)
+        f.addRow(hint("Leaves the Launch, Anti-AFK && rejoin, Settings and Help tabs, and a short right-click menu. "
+                      "Nothing is switched off: presets, macros and schedules keep working, and the search above and "
+                      "Ctrl+K still find everything.".replace("&&", "&amp;")))
+        v.addWidget(g)
+
+        g, f = boxes["look"] = group("Appearance")
         self.themes = ThemePicker(S().theme, self._pick_theme)
         f.addRow(self.themes)
         f.addRow(hint("Changes the whole app right away. <i>System</i> uses your desktop's own style and colours."))
@@ -439,7 +507,7 @@ class SettingsPage(QWidget, _Bound):
         f.addRow(hint("Makes text, buttons and pictures bigger or smaller together. Applies after a restart."))
         v.addWidget(g)
 
-        g, f = group("Multi-instance")
+        g, f = boxes["multi"] = group("Multi-instance")
         f.addRow(self.bind(chk("Give every account its own isolated Sober (run many at once)", S().multi_instance),
                            S, "multi_instance", self.update_status))
         self.mi_status = QLabel()
@@ -454,7 +522,7 @@ class SettingsPage(QWidget, _Bound):
                      btn("Reset profile of selected accounts", self.mw.reset_selected_profiles)))
         v.addWidget(g)
 
-        g, f = group("Launching")
+        g, f = boxes["launch"] = group("Launching")
         self.play_links = chk("Open the website's Play button with Cellar (choose which accounts join)", False,
                               tip="Roblox links from your browser come to Cellar instead of Sober. You pick accounts, "
                                   "or send the link on to your normal Sober.")
@@ -463,22 +531,24 @@ class SettingsPage(QWidget, _Bound):
         f.addRow(self.bind(chk("Close an account's previous window when it is launched again", S().auto_close_last),
                            S, "auto_close_last"))
         f.addRow("Max windows", self.bind(spin(0, 200, S().max_instances, special="no limit"), S, "max_instances"))
-        f.addRow(self.bind(chk("Get a fresh cookie before every launch (signs the account out elsewhere)",
-                               S().refresh_cookie_on_launch), S, "refresh_cookie_on_launch"))
+        fresh = self.bind(chk("Get a fresh cookie before every launch (signs the account out elsewhere)",
+                              S().refresh_cookie_on_launch), S, "refresh_cookie_on_launch")
+        f.addRow(fresh)
         self.plurl = self.bind(QLineEdit(S().place_launcher_url), S, "place_launcher_url")
         self.plurl.setToolTip("The Roblox address accounts join games through (PlaceLauncher). Leave it as it is "
                               "unless Roblox changes it or a fix tells you to.")
         f.addRow("Join address (advanced)", self.plurl)
+        self.advanced = [(f, fresh), (f, self.plurl)]       # rows simple mode leaves out
         v.addWidget(g)
 
-        g, f = group("Sound")
+        g, f = boxes["sound"] = group("Sound")
         f.addRow(self.bind(chk("Mute alts (accounts not marked Full quality)", S().mute_alts,
                                tip="Only your main plays sound. Right-click an account > Mute / Unmute, or give it its "
                                    "own volume in Edit account. Needs PipeWire (pw-dump, wpctl)."),
                            S, "mute_alts", self.mw.audio_tick))
         v.addWidget(g)
 
-        g, f = group("Account list")
+        g, f = boxes["accounts"] = group("Account list")
         self.main_acc = QComboBox()
         self.main_acc.setToolTip("Its friends fill the Launch tab's Friend list, its favourites fill "
                                  "'Your games', and friend notifications are about its friends.")
@@ -490,7 +560,7 @@ class SettingsPage(QWidget, _Bound):
                            "check_logins_at_startup"))
         v.addWidget(g)
 
-        g, f = group("Desktop notifications")
+        g, f = boxes["notify"] = group("Desktop notifications")
         master = self.bind(chk("Show desktop notifications", S().notify), S, "notify")
         f.addRow(master)
         kids = []
@@ -505,7 +575,7 @@ class SettingsPage(QWidget, _Bound):
         _follows(master, kids)
         v.addWidget(g)
 
-        g, f = group("Discord webhook alerts")
+        g, f = boxes["discord"] = group("Discord webhook alerts")
         master = self.bind(chk("Send alerts to a Discord channel", S().webhook), S, "webhook")
         f.addRow(master)
         kids = []
@@ -527,7 +597,7 @@ class SettingsPage(QWidget, _Bound):
         _follows(master, kids)
         v.addWidget(g)
 
-        g, f = group("Security")
+        g, f = boxes["security"] = group("Security")
         self.enc = QLabel()
         self.enc.setWordWrap(True)
         f.addRow(self.enc)
@@ -540,7 +610,7 @@ class SettingsPage(QWidget, _Bound):
         f.addRow("Lock after", row(self.lock_min, QLabel("in the background (password only)")))
         v.addWidget(g)
 
-        g, f = group("App")
+        g, f = boxes["app"] = group("App")
         self.autostart = chk("Start Cellar when I log in", paths.AUTOSTART_FILE.exists(), self.set_autostart)
         f.addRow(self.autostart)
         f.addRow(self.bind(chk("Start hidden in the tray", S().start_minimized_to_tray), S, "start_minimized_to_tray"))
@@ -556,8 +626,70 @@ class SettingsPage(QWidget, _Bound):
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(scrolled(inner))
+        self.find = QLineEdit()
+        self.find.setPlaceholderText("Search every setting on every tab, e.g. fps, mute, password...")
+        self.find.setClearButtonEnabled(True)
+        self.find.textChanged.connect(self._search)
+        self.find.returnPressed.connect(lambda: self.found.count() and self._open_found(self.found.item(0)))
+        top = QHBoxLayout()
+        top.setContentsMargins(8, 8, 8, 0)
+        top.addWidget(self.find)
+        lay.addLayout(top)
+        box = {k: g for k, (g, _) in boxes.items()}
+        self.box_discord = box["discord"]
+        self.sections = Sections(inner, [("Look", [box["simple"], box["look"]]),
+                                         ("Accounts", [box["accounts"], box["security"]]),
+                                         ("Launching", [box["multi"], box["launch"], box["sound"]]),
+                                         ("Alerts", [box["notify"], box["discord"]]), ("App", [box["app"]])])
+        self.found = QListWidget()
+        self.found.itemClicked.connect(self._open_found)
+        self.found.itemActivated.connect(self._open_found)
+        self.views = QStackedWidget()
+        self.views.addWidget(self.sections)
+        self.views.addWidget(self.found)
+        lay.addWidget(self.views, 1)
+        self.simple_changed()
         self.update_status()
+
+    # ------------------------------------------------------------ search + simple mode
+    def _search(self, text: str):
+        from . import find_settings
+        self.found.clear()
+        self.views.setCurrentIndex(1 if text.strip() else 0)
+        if not text.strip():
+            return
+        hits = find_settings.find(find_settings.options(self.mw), text)
+        for o in hits:
+            it = QListWidgetItem(f"{o.text}\n{o.where}")
+            it.setData(Qt.UserRole, o)
+            self.found.addItem(it)
+        if not hits:
+            it = QListWidgetItem("No setting says that. The Help tab explains the rest.")
+            it.setFlags(Qt.NoItemFlags)
+            self.found.addItem(it)
+
+    def _open_found(self, it):
+        o = it.data(Qt.UserRole)
+        if o is not None:
+            self.find.clear()
+            self.mw.show_option(o)
+
+    def simple_changed(self):
+        on = S().simple_mode
+        self.simple.blockSignals(True)
+        self.simple.setChecked(on)
+        self.simple.blockSignals(False)
+        for form, w in self.advanced:
+            form.setRowVisible(w, not on)
+        self.sections.leave_out([self.box_discord] if on else [])
+
+    def reveal(self, w: QWidget):
+        """Shows the part a setting is in - also one simple mode leaves out."""
+        self.find.clear()
+        self.sections.reveal(w)
+        for form, r in self.advanced:
+            if r is w:
+                form.setRowVisible(r, True)
 
     # ------------------------------------------------------------
     def _pick_accent(self):
@@ -712,6 +844,12 @@ Free and open source (GPL-3.0).</p>
 Presets, Macros, Anti-AFK &amp; rejoin, Windows, My Sober, Performance, Settings, Help) and the log at the bottom
 (filter it to problems or one account, or search it). Ctrl+1 ... Ctrl+9 open the tabs, Ctrl+K anything. Too small
 or too big? Settings &gt; Appearance &gt; <b>Size</b>.</p>
+<p><b>Looking for a setting?</b> Type it in the search field at the top of the Settings tab (or in Ctrl+K): it finds
+the options of every tab, opens the right place and marks it.</p>
+<p><b>Too much at once?</b> Settings &gt; <b>Simple mode</b> leaves the Launch, Anti-AFK &amp; rejoin, Settings and Help
+tabs and a short right-click menu. It only hides: presets, macros and schedules you set up keep working.
+<b>Show everything</b> (top right) brings the rest back. If this page names a tab or a menu entry you do not see,
+simple mode is on.</p>
 <p>Cellar sits next to roblox.com, it does not replace it: find games on the website (RoValra and other
 extensions keep working there), press Play, and Cellar asks which accounts join (see <i>The website's Play
 button</i>).</p>
@@ -765,11 +903,11 @@ FPS cap and Sober's options in plain language, a Fast Flags editor (the last col
 really uses - it ignores flags that are not on its allowlist), repair tools that clear caches and crash dumps, and
 <b>Roblox logs</b>: what happened in your last sessions (joined, left, disconnected and why, and the errors of
 Roblox and Sober themselves - not the thousands of game-script lines) with <b>Copy for a bug report</b> (cookies
-removed). Right-click an account &gt; <b>Roblox log</b> shows that account's own.
+removed). Right-click an account &gt; More &gt; <b>Roblox log</b> shows that account's own.
 Your accounts' own profiles are set in the <b>Performance</b> tab.</p>
 
 <h3>Account switcher</h3>
-<p>Right-click an account &gt; <b>Use in my normal Sober</b> logs your normal Sober into that account. Close Sober
+<p>Right-click an account &gt; More &gt; <b>Use in my normal Sober</b> logs your normal Sober into that account. Close Sober
 first. The account Sober was using is added to Cellar if it is not there yet, so you can switch back.</p>
 
 <h3>Background mode and macros</h3>
@@ -803,7 +941,7 @@ starts on an account whose Roblox log says it is in a game - never on Sober's ho
 <tt>sway</tt> and <tt>wayvnc</tt>.</p>
 
 <h3>Screen wall and freezing</h3>
-<p><b>Screen wall</b> (Windows, tray menu, Ctrl+Shift+W or right-click a background account) shows every background
+<p><b>Screen wall</b> (Windows, tray menu, Ctrl+Shift+W, or right-click several background accounts) shows every background
 account's screen in one window, about one picture a second; click one to open it. <b>Screenshot all</b> (there,
 in the tray menu or Ctrl+K) saves a picture of every background screen in one new folder in Pictures/Cellar.
 Right-click a running account
@@ -814,7 +952,9 @@ but Roblox drops it from the server after a while. The Usage column shows what e
 <h3>Kicks and notifications</h3>
 <p>Cellar reads each running account's own Roblox log, so a kick or lost connection is noticed within seconds.
 It shows a desktop notification, and with Anti-AFK &amp; rejoin &gt; <b>Rejoin right away when an
-account is kicked</b> it comes back by itself - into the same server after a lost connection. Which notifications you get
+account is kicked</b> it comes back by itself - into the same server after a lost connection. If a relaunch or rejoin
+fails (no internet, Sober closed at once), Cellar tries again at its next check. After too many tries in a short time the
+<b>crash breaker</b> pauses that account and tries again later; <b>Stop</b> leaves it closed. Which notifications you get
 is set in Settings &gt; Desktop notifications. Discord alerts (Settings &gt; Discord webhook alerts) of a
 background account come with a picture of its screen, so you see Roblox's own message.</p>
 <p><b>Farm health</b> (Anti-AFK &amp; rejoin) tells you when an account needs a look: it has not been in a game for
@@ -855,7 +995,7 @@ press through <tt>ydotool</tt>; then your window gets the focus back.</p>
 <ul>
 <li>Right-click an account &gt; <b>Bring accounts to its server</b>: the selected accounts, a group or everyone
 join the exact server that account is in.</li>
-<li><b>History</b> (right-click an account, Ctrl+K, or Launch &gt; Server &gt; History): every session - which
+<li><b>History</b> (right-click an account &gt; More, Ctrl+K, or Launch &gt; Server &gt; History): every session - which
 account played what, when and for how long - and the time played in the last 7 days per account and game.
 Kept on this PC only. Double-click a session to rejoin that server.</li>
 <li>Settings &gt; Security &gt; <b>Lock after</b> (with a password on your accounts file): after that long in the
@@ -864,21 +1004,21 @@ away.</li>
 <li>Settings &gt; Desktop notifications &gt; <b>A friend comes online or starts a game</b>: a message with a
 <b>Join</b> button (friends of your main account).</li>
 <li>Right-click &gt; <b>Details</b> (or the Details button): Robux, Premium, account age and whether the login
-still works. Right-click &gt; <b>Open profile on roblox.com</b> for the rest.</li>
-<li>Right-click &gt; <b>Export to a file</b> (or Add account &gt; Export all) makes a password-protected copy of
+still works. Right-click &gt; More &gt; <b>Open profile on roblox.com</b> for the rest.</li>
+<li>Right-click &gt; More &gt; <b>Export to a file</b> (or Add account &gt; Export all) makes a password-protected copy of
 your accounts for another PC; import it there with Add account &gt; <b>Import accounts file</b>.</li>
-<li>Right-click &gt; <b>Colour tag</b> marks accounts with a colour (a bar on the card or table row); the group
+<li>Right-click &gt; Organise &gt; <b>Colour tag</b> marks accounts with a colour (a bar on the card or table row); the group
 list above the accounts can then show only one colour. Edit account and Bulk edit have it too.</li>
-<li><b>Pin to top</b> keeps an account first in the list. <b>Log in again</b> appears on accounts Roblox signed
+<li><b>Pin to top</b> (right-click &gt; Organise) keeps an account first in the list. <b>Log in again</b> appears on accounts Roblox signed
 out. Add account &gt; <b>Restore from a backup</b> brings back an earlier account list (the last 10 are kept).</li>
 <li><b>Ctrl+K</b> opens the command palette: type a few letters of anything (an account, a page, a preset,
-a recent game, a theme) and press Enter. Text that matches nothing searches games to launch.</li>
+a recent game, a theme, a setting) and press Enter. Text that matches nothing searches games to launch.</li>
 <li>The account list: <b>Cards</b> or <b>Table</b> view (top right of the list). With the list set to <b>Your
 order</b>, drag accounts to rearrange them (select several first to move them together).</li>
 <li>Keys: Enter = launch selected, F2 = edit, Ctrl+N = add account, Ctrl+Shift+S = stop all, Ctrl+1...9 = tabs,
 Ctrl+F = search, F5 = refresh status.</li>
 <li>Command line: <tt>cellar list</tt>, <tt>cellar launch NAME... [--place ID]</tt>, <tt>cellar preset NAME</tt>,
-<tt>cellar stop all</tt> (<tt>cellar help</tt> for all). <b>Add to app menu</b> (right-click an account, or
+<tt>cellar stop all</tt> (<tt>cellar help</tt> for all). <b>Add to app menu</b> (right-click an account &gt; More, or
 on the Presets tab) makes a launcher entry.</li>
 </ul>
 

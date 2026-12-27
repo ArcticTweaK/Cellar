@@ -11,7 +11,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QInputDialog, QLabel, QPushButton, QSizePolicy,
                                QVBoxLayout, QWidget)
 
-from .. import background, camsync, log, macros, store
+from .. import background, camsync, log, macros, store, util
 from ..models import Instance, Macro
 from .common import Dialog, bg
 
@@ -470,7 +470,7 @@ class ScreenViewer(Dialog):
             return
         base = Path(QStandardPaths.writableLocation(QStandardPaths.PicturesLocation) or Path.home()) / "Cellar"
         base.mkdir(parents=True, exist_ok=True)
-        f = base / f"{self.inst.account.name}-{time.strftime('%Y-%m-%d_%H-%M-%S')}.png"
+        f = base / f"{util.file_name(self.inst.account.name)}-{time.strftime('%Y-%m-%d_%H-%M-%S')}.png"
         if img.save(str(f)):
             self.status.setText(f"Saved {f.name}")
             self.logf(f"[{self.inst.account.name}] screenshot saved: {f}")
@@ -705,8 +705,10 @@ class ScreenViewer(Dialog):
         if not ok or not name.strip():
             self.status.setText("Recording thrown away.")
             return
-        name = name.strip()
-        store.settings.macros = [m for m in store.settings.macros if m.name != name]
+        base = name = name.strip()
+        n = 2                                   # a taken name replaced that macro without a word
+        while any(m.name == name for m in store.settings.macros):
+            name, n = f"{base} {n}", n + 1
         store.settings.macros.append(Macro(name=name, text=text + "wait 1000\n", loop=True))
         store.save_settings()
         self.macros_changed()

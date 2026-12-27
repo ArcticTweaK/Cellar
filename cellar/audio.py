@@ -20,6 +20,11 @@ from .usage import app_slice, cgroup_of
 _applied: Dict[int, tuple] = {}        # stream id -> (client cgroup, mute, volume) Cellar set last
 
 
+def changed() -> bool:
+    """Cellar set the sound of a stream that still plays to something other than normal."""
+    return any(mute or vol != 1.0 for _, mute, vol in list(_applied.values()))
+
+
 def available() -> bool:
     return bool(sober.which("pw-dump") and sober.which("wpctl"))
 

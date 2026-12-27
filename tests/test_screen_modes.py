@@ -75,6 +75,7 @@ class ScreenRestartTargets(unittest.TestCase):
                              launcher=SimpleNamespace(breaker_clear=mock.Mock(), launch=mock.Mock(return_value=True)),
                              add_recent=mock.Mock(), update_running=mock.Mock(), desktop_notify=mock.Mock())
         with mock.patch.object(store, 'settings', AppSettings(launch_delay_sec=0, use_saved_per_account=True)), \
+                mock.patch.object(store, 'accounts', accs), \
                 mock.patch.object(launching, 'ui', side_effect=lambda fn: fn()), \
                 mock.patch.object(launching.specs, 'saved_spec') as saved:
             launching.LaunchMixin.run_sequence(mw, accs, LaunchSpec(place_id=777), True, threading.Event(),

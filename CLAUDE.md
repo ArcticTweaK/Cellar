@@ -164,7 +164,9 @@ measured at the previous start). Cellar sits next to roblox.com + RoValra: no we
   goes back to the same game (`again_spec`). Screens whose client is gone are stopped at startup and before a
   new screen starts in the same dir. Tests must patch `sober.runtime_dir_path` (never the real runtime dir).
 - **Watcher** (main_window timer → `Launcher.watcher_tick` on a worker): dead = not `user_closed` and not alive;
-  relaunch with the old spec, crash breaker per account. `Launcher.log_tick` (every 4 s) reads the Roblox logs:
+  relaunch with the old spec, crash breaker per account. A failed relaunch / rejoin leaves an
+  `Instance(retry=True)` record (`_retry_later`), which the next tick tries again; `_cancelled` = stopped by the user.
+  `Launcher.log_tick` (every 4 s) reads the Roblox logs:
   sets `Instance.place_id/job_id`, and on a disconnect notifies + (setting `rejoin_on_kick`) rejoins.
   `Launcher.notify(kind, inst, text)` is set by the UI → `MainWindow.desktop_notify`: an in-app `toast()` while the
   window is active, otherwise tray message / notify-send. `mw.toast(text, kind, action=(label, fn))` for any message.
@@ -178,6 +180,10 @@ measured at the previous start). Cellar sits next to roblox.com + RoValra: no we
 
 ## Conventions — follow these
 
+- **Settings / simple mode**: options are found by `ui/find_settings.py`, which reads the QFormLayout rows of the
+  QGroupBoxes on `mw.option_pages` - a new option needs no registration, but a new box on Settings / Performance
+  must be added to that page's `Sections` parts (test_simple_mode checks it). `mw.show_option(o)` opens and marks one.
+  `apply_simple_mode()` only hides tabs, `settings_page.advanced` rows and right-click entries.
 - **Threading**: backend modules (api, sober, launcher, background, specs.resolve_*) block. From the UI call them
   with `bg(fn, *args, done=..., err=...)`; `done` runs on the UI thread. From worker threads touch Qt only via
   `ui(lambda: ...)`. `log.write` / `mw.log` are thread-safe. Exceptions: kwin.py and antiafk.py run on the UI

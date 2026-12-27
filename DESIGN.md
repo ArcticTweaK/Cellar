@@ -19,7 +19,12 @@ not page by page.
 - The account list and the log never leave the screen. Every tool is one tab next to the list.
 - Launch is the first tab and the one Cellar opens on.
 - New features go into an existing tab, or become a new tab only when they are a tool of their own.
-  No hidden pages, no back / forward, no pages inside pages.
+  No hidden pages, no back / forward, no pages inside pages. Two exceptions, made on purpose for 1.3.6 (users
+  found the tabs and the right-click menu too full):
+  - **Parts**: a long options tab (Settings, Performance) shows one named part at a time with a row of buttons.
+    One level only, and never for a tool. The settings search and Ctrl+K open the right part.
+  - **Simple mode** (off by default): shows only Launch, Anti-AFK & rejoin, Settings and Help and a short
+    right-click menu. It only hides - nothing stops working - and "Show everything" is always on screen.
 
 ## The rules
 
@@ -33,6 +38,8 @@ not page by page.
 5. **Never frozen.** Network and disk work runs in the background (`bg`); the window stays responsive.
 6. **One look.** Colours come from the theme (`theme.c` / style sheet), shapes from the shared style sheet.
    The System theme must still work (the desktop's own look).
-7. **Same everywhere.** Right-click = the same kind of menu; double-click = do it; Enter = launch.
-8. **Measured, not guessed.** New UI that creates widgets is checked with `tools/soak.py` (no growth) and
+7. **Short menus.** The first level of a right-click menu is what you do often; the rest goes into Organise or
+   More. A new entry starts in More.
+8. **Same everywhere.** Right-click = the same kind of menu; double-click = do it; Enter = launch.
+9. **Measured, not guessed.** New UI that creates widgets is checked with `tools/soak.py` (no growth) and
    `tools/screenshot.py` (every theme).

@@ -26,6 +26,10 @@ class _Invoker(QObject):
     def _run(fn):
         try:
             fn()
+        except RuntimeError as ex:
+            # a dialog closed before its lookup came back: nothing to update any more, not an error to report
+            if "already deleted" not in str(ex):
+                log.error("UI callback", ex)
         except Exception as ex:
             log.error("UI callback", ex)
 

@@ -23,6 +23,7 @@ class AccountModel(QAbstractTableModel):
         super().__init__()
         self.running: Set[str] = set()      # account ids with a live client
         self.frozen: Set[str] = set()
+        self.waiting: Set[str] = set()      # closed, but the watcher is going to relaunch them
         self.macro: Set[str] = set()        # account ids whose macro is running
         self.usage: Dict[str, tuple] = {}   # account id -> (CPU cores or None, memory bytes)
         self._icons: Dict[int, QIcon] = {}
@@ -68,6 +69,8 @@ class AccountModel(QAbstractTableModel):
         if li.cookie_bad:
             return "Signed out - cookie expired", BAD
         run = a.id in self.running
+        if a.id in self.waiting and not run:
+            return "Closed - relaunching soon", WARN
         if run and a.id in self.frozen:
             return "❄ Frozen (0% CPU)", WARN
         if li.presence_type == 2:

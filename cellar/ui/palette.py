@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QLineEdit, QListWidget, QListWidgetItem, QStyledIt
 
 from .. import store, theme
 from ..models import LaunchSpec
+from . import find_settings
 from .common import Dialog, bg
 
 Command = Tuple[str, str, Callable[[], None]]       # title, hint (right side), action
@@ -53,6 +54,9 @@ def commands(mw) -> List[Command]:
             ("Screen wall", "background", mw.open_screen_wall),
             ("Screenshot every background screen", "background", mw.screenshot_all),
             ("Anti-AFK now", "accounts", mw.anti_afk_now),
+            ("Simple mode: show everything again" if store.settings.simple_mode else
+             "Simple mode: show only the basics", "app",
+             lambda on=not store.settings.simple_mode: mw.set_simple_mode(on)),
             ("Lock Cellar now (password)", "app", mw.lock),
             ("History: sessions and time played", "app", lambda: mw.open_history(
                 (mw.selected_accounts() or [None])[0])),
@@ -106,10 +110,11 @@ class Palette(Dialog):
         self.setObjectName("palette")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.cmds = commands(mw)
+        self.options = find_settings.options(mw)
         v = QVBoxLayout(self)
         v.setContentsMargins(10, 10, 10, 10)
         self.edit = QLineEdit()
-        self.edit.setPlaceholderText("Type a command, an account, a game or a theme...")
+        self.edit.setPlaceholderText("Type a command, an account, a game, a theme or a setting...")
         self.edit.textChanged.connect(self.fill)
         self.edit.returnPressed.connect(self.run)
         v.addWidget(self.edit)
@@ -128,7 +133,9 @@ class Palette(Dialog):
         q = text.strip()
         hits = [(score(t, q) if q else 1, t, h, fn) for t, h, fn in self.cmds]
         hits = sorted((x for x in hits if x[0] > 0), key=lambda x: -x[0])[:40]
-        if q and len(q) > 1:
+        if len(q) > 1:
+            hits += [(0, o.text, o.where, lambda o=o: self.mw.show_option(o))
+                     for o in find_settings.find(self.options, q)[:12]]
             hits.append((0, f"Search games for “{q}”", "launch", lambda q=q: self._search(q)))
         for _, t, h, fn in hits:
             it = QListWidgetItem(f"{t}")

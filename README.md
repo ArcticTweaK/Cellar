@@ -65,7 +65,7 @@ can check exactly what it does.
   its screen, showing Roblox's own message.
 
 ### 👤 Accounts
-- **Account switcher** - log your normal Sober into any account with one right-click.
+- **Account switcher** - log your normal Sober into any account from its right-click menu.
 - **Colour tags, groups, pins**, drag to reorder, bulk edit; **history** of what each account played and for how long.
 - **Move PCs** with a password-protected export / import; **auto-lock** (with a password) hides your accounts
   after a while in the background.
@@ -85,7 +85,8 @@ can check exactly what it does.
 
 ### ✨ And more
 Window layouts on **KDE Plasma, Hyprland, Sway and X11 desktops** like XFCE (saved layouts, all monitors) · mute alts or set a volume per
-account · CPU / memory per account and graphs of the last hour · **Ctrl+K** command palette · a
+account · CPU / memory per account and graphs of the last hour · **Ctrl+K** command palette · **simple mode** that
+shows only the basics · a search over every setting · a
 [command line](#command-line-and-shortcuts) · 12 themes and your own accent colour · a first-run setup that tells
 you exactly what to install.
 
@@ -260,12 +261,12 @@ cellar preset "Evening farm"                 # run a saved preset
 cellar stop all
 ```
 
-`launch` and `preset` start Cellar first if it is not running. Right-click an account (or a preset) >
-**Add to app menu** makes a launcher entry for it.
+`launch` and `preset` start Cellar first if it is not running. Right-click an account > More > **Add to
+app menu** makes a launcher entry for it; the Presets tab has the same button for a preset.
 
 | Key | Does |
 |---|---|
-| **Ctrl+K** | command palette - type a few letters of an account, tool, preset, game or theme |
+| **Ctrl+K** | command palette - type a few letters of an account, tool, preset, game, theme or setting |
 | **Enter** | launch the selected accounts |
 | **F2** / **Ctrl+N** | edit / add an account |
 | **Ctrl+Shift+S** | stop all |

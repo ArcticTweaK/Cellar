@@ -6,17 +6,19 @@ import threading
 import time
 from typing import Optional
 
+import shiboken6
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QGuiApplication, QKeySequence, QTextCursor
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QComboBox, QHBoxLayout, QHeaderView,
-                               QLabel, QLineEdit, QMainWindow, QMenu, QPlainTextEdit, QPushButton, QSplitter,
+                               QLabel, QLineEdit, QMainWindow, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSplitter,
                                QStackedWidget, QSystemTrayIcon, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from .. import APP_NAME, AUTHOR, __version__, log, paths, sessions, sober, store, theme, usage
 from .. import wm
 from ..launcher import Launcher
+from . import find_settings
 from .accounts_model import ACCOUNT_ROLE, AccountFilter, AccountModel
-from .common import app_icon, ask, btn, refresh_icons, row, ui
+from .common import app_icon, btn, choose, refresh_icons, row, ui
 from .launch_pages import LaunchPage
 from .macros_page import MacrosPage
 from .my_sober_page import MySoberPage
@@ -48,6 +50,8 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         self._watcher_busy = False
         self._presence_busy = False
         self._quitting = False
+        self._link_after_unlock = ""        # a website Play link that came while Cellar was locked
+        self._save_warned = 0.0
 
         # ---------------- left: accounts
         left = QWidget()
@@ -201,6 +205,16 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         plain = (self.presets_page, self.macros_page, self.windows_page)
         for name, page in self.tab_pages:
             self.tabs.addTab(scrolled(page) if page in plain else page, name)
+        self.simple_tabs = (self.launch_page, self.auto_settings, self.settings_page, self.help_page)
+        self.show_all = btn("Show everything", lambda: self.set_simple_mode(False),
+                            tip="Simple mode is on: only the basics show. This brings the other tabs, settings and "
+                                "right-click entries back.")
+        self.show_all.setObjectName("show_all")
+        self.tabs.setCornerWidget(self.show_all, Qt.TopRightCorner)
+        # tabs whose options the settings search and Ctrl+K look through
+        self.option_pages = [("Settings", self.settings_page), ("Performance", self.perf_page),
+                             ("Anti-AFK & rejoin", self.auto_settings), ("Windows", self.windows_page),
+                             ("Presets", self.presets_page), ("My Sober", self.my_sober_page)]
         self.tabs.currentChanged.connect(self._page_shown)
         self.accounts_page = left               # show_page(accounts_page) = the list (always on screen)
         # every place the command palette (Ctrl+K) can go to
@@ -243,11 +257,12 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         self.sampler = usage.Sampler()
 
         self.addAction(QAction(self, shortcut=QKeySequence.Find, triggered=lambda: self.search.setFocus()))
-        self.addAction(QAction(self, shortcut=QKeySequence.Delete, triggered=self.remove_selected))
-        # Enter launches only from the account list (it confirms dialogs / fields everywhere else)
+        # Enter launches and Delete removes only from the account list: Enter confirms dialogs / fields elsewhere, and
+        # Delete in the presets or macros list asked to remove the selected accounts
         for view in (self.table, self.cards):
-            for key in ("Return", "Enter"):
-                a = QAction(view, shortcut=QKeySequence(key), triggered=self.launch_selected)
+            for key, fn in (("Return", self.launch_selected), ("Enter", self.launch_selected),
+                            ("Delete", self.remove_selected)):
+                a = QAction(view, shortcut=QKeySequence(key), triggered=fn)
                 a.setShortcutContext(Qt.WidgetShortcut)
                 view.addAction(a)
         for key, fn in (("F2", self.edit_selected), ("Ctrl+Shift+S", self.stop_all), ("Ctrl+N", self.add_browser),
@@ -255,9 +270,9 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
                         ("F5", self.presence_tick), ("Ctrl+K", self.open_palette), ("Ctrl+P", self.open_palette),
                         ("Ctrl+L", self.lock)):
             self.addAction(QAction(self, shortcut=QKeySequence(key), triggered=fn))
-        for n in range(1, 10):          # Ctrl+1 ... Ctrl+9 = the tabs
+        for n in range(1, 10):          # Ctrl+1 ... Ctrl+9 = the tabs you see
             self.addAction(QAction(self, shortcut=QKeySequence(f"Ctrl+{n}"),
-                                   triggered=lambda _=False, i=n - 1: self.tabs.setCurrentIndex(i)))
+                                   triggered=lambda _=False, i=n - 1: self._go_tab(i)))
 
         self.search.textChanged.connect(self.proxy.set_text)
         self.group_filter.currentIndexChanged.connect(lambda *_: self.proxy.set_group(self.group_filter.currentData()))
@@ -305,6 +320,7 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         self.t_logs.start(4000)
         self._logs_busy = False
         self.launcher.notify = lambda kind, inst, text: ui(lambda: self.desktop_notify(kind, text, inst))
+        store.save_failed = lambda what: ui(lambda: self.save_failed(what))
         self.launcher.on_problem = lambda p, a: ui(lambda: self.show_problem(p, a))
         self.launcher.on_join = lambda inst, place, job, ts: ui(lambda: self.joined(inst, place, job, ts))
         self.launcher.on_end = lambda inst, ts: ui(lambda: self.session_ended(inst, ts))
@@ -312,6 +328,7 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         self.t_updates.start(6 * 3600 * 1000)
         self.restart_timers()
 
+        self.apply_simple_mode()
         self.refresh_groups()
         self.restore_ui_state()
         self.refresh_accounts()
@@ -337,7 +354,7 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
     def _refilter_log(self, *_):
         cur = self.log_filter.currentData()
         names = sorted({a.name for a in store.accounts})
-        if self.log_filter.count() != 2 + len(names):           # one entry per account
+        if [self.log_filter.itemData(i) for i in range(2, self.log_filter.count())] != ["@" + n for n in names]:
             self.log_filter.blockSignals(True)
             while self.log_filter.count() > 2:
                 self.log_filter.removeItem(2)
@@ -374,10 +391,69 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         while w is not None:
             parent = w.parentWidget()
             if isinstance(parent, QStackedWidget) and isinstance(parent.parentWidget(), QTabWidget):
-                parent.parentWidget().setCurrentWidget(w)
+                tabs = parent.parentWidget()
+                tabs.setTabVisible(tabs.indexOf(w), True)       # asked for by name: also in simple mode
+                tabs.setCurrentWidget(w)
             w = parent
         if page is self.logbox:
             self.log_search.setFocus()
+
+    # ---------------------------------------------------------------- simple mode + finding an option
+    def _go_tab(self, n: int):
+        seen = [i for i in range(self.tabs.count()) if self.tabs.isTabVisible(i)]
+        if n < len(seen):
+            self.tabs.setCurrentIndex(seen[n])
+
+    def set_simple_mode(self, on: bool):
+        store.settings.simple_mode = on
+        store.save_settings()
+        self.apply_simple_mode()
+
+    def apply_simple_mode(self):
+        """Only hides: whatever was set up on the other tabs (macros, schedules, layouts) keeps working."""
+        on = store.settings.simple_mode
+        if on and self.tabs.currentWidget() not in self.simple_tabs:
+            self.tabs.setCurrentWidget(self.launch_page)
+        for i in range(self.tabs.count()):
+            self.tabs.setTabVisible(i, not on or self.tabs.widget(i) in self.simple_tabs)
+        self.show_all.setVisible(on)
+        self.settings_page.simple_changed()
+
+    def show_option(self, o: find_settings.Option):
+        """Opens the tab (and part) an option is on, scrolls to it and marks it for a moment."""
+        self.show_page(o.page)
+        # opening a tab can rebuild its rows (My Sober reads its file again): take the one that is there now
+        o = next((x for x in find_settings.options(self) if (x.text, x.where) == (o.text, o.where)), None)
+        if o is None:
+            return
+        part = o.page if hasattr(o.page, "reveal") else getattr(o.page, "sections", None)
+        if part is not None:
+            part.reveal(o.row)
+        # a moment later: after the layout made room for it
+        QTimer.singleShot(30, lambda: shiboken6.isValid(o.row) and self._mark_option(o.row))
+
+    def _mark_option(self, w: QWidget):
+        area = w.parentWidget()
+        while area is not None:
+            if isinstance(area, QScrollArea):
+                area.ensureWidgetVisible(w, 20, 80)
+            area = area.parentWidget()
+        mark = QWidget(w.parentWidget())
+        mark.setObjectName("found")
+        mark.setAttribute(Qt.WA_StyledBackground, True)
+        mark.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        mark.setGeometry(w.geometry().adjusted(-4, -3, 4, 3))
+        mark.show()
+        QTimer.singleShot(2500, mark, mark.deleteLater)
+
+    def save_failed(self, what: str):
+        """A settings / accounts file could not be written (disk full, read-only folder): say so, at most once a
+        minute - it only stood in the log before, and the change was gone at the next start."""
+        if time.time() - self._save_warned > 60:
+            self._save_warned = time.time()
+            self.toast(f"Could not save your {what}: check that there is free disk space and that "
+                       f"{paths.DATA_DIR if what == 'accounts' else paths.SETTINGS_FILE.parent} is writable. The log "
+                       "has the reason.", "bad")
 
     def _page_shown(self, *_):
         """A tab was opened: refresh what may be stale."""
@@ -550,6 +626,9 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         self.root.setCurrentIndex(0)
         self.lock_pw.clear()
         log.write("Cellar unlocked.")
+        link, self._link_after_unlock = self._link_after_unlock, ""
+        if link:
+            QTimer.singleShot(0, lambda: self.open_play_link(link))
 
     def startup(self):
         s = store.settings
@@ -701,17 +780,30 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
         self._layout_toasts()
 
     def closeEvent(self, e):
+        if self._quitting:              # quit() closes the windows: already asked
+            return
         self.save_geometry()
-        if not self._quitting and store.settings.close_to_tray and self.tray is not None:
+        if store.settings.close_to_tray and self.tray is not None:
             e.ignore()
             self.hide()
             if not getattr(self, "_told_tray", False):
                 self._told_tray = True
                 self.tray.showMessage(APP_NAME, "Still running in the tray (watcher, anti-AFK). Right-click the icon to quit.")
             return
-        self.quit_app()
+        if not self.quit_app():
+            e.ignore()
 
-    def quit_app(self):
+    def quit_app(self) -> bool:
+        """False = cancelled."""
+        alive = self.launcher.alive_instances()
+        close_them = False
+        if alive and self.isVisible():
+            pick = choose(self, "Quit", f"{len(alive)} Sober window(s) started by this app are running.\n\nKeep them "
+                          "running (Cellar picks them up again next start), or close them too?",
+                          ["Keep them running", "Close them too"])
+            if pick < 0:
+                return False
+            close_them = pick == 1
         self._quitting = True
         store.settings.last_quit = time.time()
         self.save_geometry()
@@ -719,15 +811,13 @@ class MainWindow(AccountsMixin, LaunchMixin, LiveMixin, QMainWindow):
             if i.frozen and i.pid:
                 i.frozen = False
                 sober.freeze(i.pid, False)
-        alive = self.launcher.alive_instances()
         for i in alive:                         # last time Cellar sees them: they may close while it is gone
             i.account.last_used = time.time()
         if alive:
             store.save_accounts()
-        n = len(alive)
-        if n and self.isVisible() and ask(self, "Quit", f"{n} Sober window(s) started by this app are running.\n\n"
-                                          "Close them too? (No = keep them running; they are picked up again next start.)"):
+        if close_them:
             self.launcher.stop_all(self.log)
         if self.tray:
             self.tray.hide()
         QApplication.instance().quit()
+        return True

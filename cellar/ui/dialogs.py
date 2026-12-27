@@ -337,8 +337,11 @@ class GamePicker(Dialog):
             return
         self.status.setText("Searching...")
         self.list.clear()
+        self._asked = q
 
         def done(games):
+            if q != self._asked:            # an earlier search that came back late
+                return
             self.list.clear()
             for g in games:
                 it = QListWidgetItem(f"{g.name}    ({g.players:,} playing · place {g.place_id})")
@@ -525,6 +528,12 @@ class PlayLinkDialog(Dialog):
         bb = QDialogButtonBox(QDialogButtonBox.Cancel)
         go = bb.addButton("Join", QDialogButtonBox.AcceptRole)
         go.setProperty("primary", True)
+
+        def ready(*_):                  # Join with nothing chosen went to your normal Sober anyway
+            go.setEnabled(self.use_sober.isChecked() or bool(self.chosen()))
+        self.use_sober.toggled.connect(ready)
+        self.list.itemChanged.connect(ready)
+        ready()
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         v.addWidget(bb)

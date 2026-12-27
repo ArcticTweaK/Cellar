@@ -260,6 +260,9 @@ class LaunchMixin:
         for i, a in enumerate(accs):
             if cancel.is_set():
                 break
+            if store.find_by_id(a.id) is None:      # removed while the sequence was running
+                ui(lambda a=a: q.set(a, "skip", "removed"))
+                continue
             ui(lambda a=a: q.set(a, "go"))
             last = []                       # what the launcher said about this account: the reason if it fails
 
@@ -333,9 +336,14 @@ class LaunchMixin:
 
     def open_play_link(self, uri: str):
         """A roblox-player: / roblox: link the browser gave Cellar (Settings > Open the website's Play button)."""
+        if self.locked:                 # the dialog lists your accounts: after the password
+            self._link_after_unlock = uri
+            self.lock_err.setText("Unlock Cellar to choose who joins the game from the website.")
         self.showNormal()
         self.raise_()
         self.activateWindow()
+        if self.locked:
+            return
         spec = playlink.parse(uri)
         d = PlayLinkDialog(self, spec, {a.id for a in self.selected_accounts()})
         if not d.exec():

@@ -125,6 +125,7 @@ class BrowserLogin(Dialog):
         bg(self._validate, val, done=done)
 
     def done(self, r):
+        self._user = ""                 # a form fill still waiting must not touch the page that goes away
         try:
             self.profile.cookieStore().cookieAdded.disconnect(self._on_cookie)
         except Exception:
