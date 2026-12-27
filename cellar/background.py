@@ -432,16 +432,34 @@ def encode_png(bgrx: bytes, width: int, height: int) -> bytes:
             + chunk(b"IDAT", zlib.compress(bytes(rows), 6)) + chunk(b"IEND", b""))
 
 
+def _picture(v: VNC, timeout: float) -> bool:
+    """Waits for a real picture in v.fb. The first one wayvnc 0.10 sends on every new connection is blank (one
+    colour), the next one is right (measured 2026-12-23): Discord pictures, the 'screen froze' check and camera sync
+    all got that blank one. A screen that stays blank for a second really is blank."""
+    v.request(False)
+    end = time.time() + timeout
+    while time.time() < end:
+        if v.read_update():
+            if v.fb != v.fb[:4] * (len(v.fb) // 4):
+                return True
+            v.s.settimeout(1.0)
+            v.request(True)
+            try:
+                while time.time() < end and not v.read_update():
+                    pass
+            except TimeoutError:
+                pass
+            return True
+    return False
+
+
 def grab_frame(screen: "Screen", timeout: float = 4.0) -> bytes:
     """One raw picture (BGRX, W x H) of a background account's screen - picture-only connection, sends no input.
     Raises when the screen can't be reached in time (camera sync reports it per account)."""
     v = VNC(screen.vnc, timeout=timeout)
     try:
-        v.request(False)
-        end = time.time() + timeout
-        while time.time() < end:
-            if v.read_update():
-                return bytes(v.fb)
+        if _picture(v, timeout):
+            return bytes(v.fb)
         raise TimeoutError(f"no picture in {timeout:.0f} s")
     finally:
         v.close()
@@ -452,11 +470,8 @@ def _grab(screen: "Screen", make: Callable[["VNC"], object], what: str, timeout:
     v = None
     try:
         v = VNC(screen.vnc, timeout=timeout)
-        v.request(False)
-        end = time.time() + timeout
-        while time.time() < end:
-            if v.read_update():
-                return make(v)
+        if _picture(v, timeout):
+            return make(v)
     except Exception as ex:
         log.write(f"{what} failed: {ex}")
     finally:

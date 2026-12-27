@@ -109,5 +109,24 @@ class FlatpakOverrides(unittest.TestCase):
         self.assertFalse(self.copy.exists())
 
 
+class FlatpakUserInstall(unittest.TestCase):
+    """`flatpak install --user` lands in your real HOME, which an isolated client does not have as HOME."""
+
+    def command(self, env):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(sober.os.environ, env), \
+                mock.patch.object(sober.paths, "DATA_HOME", Path("/home/me/.local/share")), \
+                mock.patch.object(sober.paths, "PROFILES_DIR", Path(d) / "profiles"), \
+                mock.patch.object(sober, "runtime_dir_for", return_value=Path(d) / "rt"):
+            if "FLATPAK_USER_DIR" not in env:
+                sober.os.environ.pop("FLATPAK_USER_DIR", None)
+            return sober.build_command("roblox-player:x", SimpleNamespace(id="acc1", name="alt"), True)[0]
+
+    def test_an_isolated_client_finds_a_sober_installed_for_your_user_only(self):
+        self.assertIn("FLATPAK_USER_DIR=/home/me/.local/share/flatpak", self.command({}))
+
+    def test_your_own_flatpak_folder_is_kept(self):
+        self.assertIn("FLATPAK_USER_DIR=/data/flatpak", self.command({"FLATPAK_USER_DIR": "/data/flatpak"}))
+
+
 if __name__ == "__main__":
     unittest.main()

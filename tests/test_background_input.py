@@ -50,5 +50,31 @@ class SharedInput(unittest.TestCase):
         self.assertEqual(background._inputs[str(self.scr.vnc)].sent, [7])
 
 
+class FirstPicture(unittest.TestCase):
+    """wayvnc's first picture on every connection is blank: the next one counts."""
+
+    def grab(self, frames):
+        v = mock.Mock(fb=bytearray(16))
+        left = list(frames)
+
+        def read():
+            if not left:
+                raise TimeoutError
+            v.fb[:] = left.pop(0)
+            return True
+        v.read_update.side_effect = read
+        with mock.patch.object(background, "VNC", return_value=v):
+            return background.grab_frame(background.Screen(dir=Path("/x"), vnc=Path("/x/vnc.sock")))
+
+    def test_blank_first_then_the_real_one(self):
+        self.assertEqual(self.grab([b"grey" * 4, bytes(range(16))]), bytes(range(16)))
+
+    def test_a_real_first_picture_is_used_as_is(self):
+        self.assertEqual(self.grab([bytes(range(16)), b"late" * 4]), bytes(range(16)))
+
+    def test_a_screen_that_is_blank_is_returned_blank(self):
+        self.assertEqual(self.grab([b"grey" * 4]), b"grey" * 4)
+
+
 if __name__ == "__main__":
     unittest.main()

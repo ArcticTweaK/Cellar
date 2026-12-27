@@ -216,12 +216,15 @@ class Launcher:
             return False
         return True
 
-    def breaker_record(self, a: Account) -> bool:
+    def breaker_record(self, a: Account, got_in: bool = True) -> bool:
+        """Counts a relaunch. True = that was one too many. got_in: the client that went away had joined a game."""
         s = store.settings
         if not s.crash_breaker:
             return False
         b = self._b(a)
-        if time.time() - b.window_start > max(1, s.crash_breaker_window_min) * 60:
+        # A client that never got into a game counts however long it took: the presence check waits at least 150 s
+        # before each relaunch, so 3 of those never fit in the default 3 minutes and it relaunched forever.
+        if got_in and time.time() - b.window_start > max(1, s.crash_breaker_window_min) * 60:
             b.window_start, b.count = time.time(), 0
         b.count += 1
         if b.count >= max(1, s.crash_breaker_max):
@@ -711,29 +714,34 @@ class Launcher:
             keep = macro_to_keep(d)
             self._remove(d)
             if not self.breaker_allows(d.account):
-                logf(f"Watcher: {d.account.name} keeps crashing - the crash breaker stopped relaunching it. Launch it yourself to try again.")
+                logf(f"Watcher: {d.account.name} keeps closing or not getting into a game - the crash breaker stopped "
+                     "relaunching it. Launch it yourself to try again.")
                 continue
             logf(f"Watcher: relaunching {d.account.name}..."
                  + (f" Macro '{keep}' starts again once it is back in." if keep else ""))
             relaunched = self.launch(d.account, again_spec(d), logf, keep)
-            gave_up = self.breaker_record(d.account)
+            gave_up = self.breaker_record(d.account, got_in=bool(d.place_id or not d.out_since))
             if relaunched and s.webhook_relaunch:
                 webhook.send("Client relaunched", f"{d.account.name} was brought back by the watcher.", webhook.YELLOW)
             if gave_up:
                 mins = max(1, s.crash_breaker_cooldown_min)
-                logf(f"Watcher: {d.account.name} has crashed too often - the crash breaker pauses relaunching for {mins} min.")
+                logf(f"Watcher: {d.account.name} was relaunched too often - the crash breaker pauses relaunching for "
+                     f"{mins} min.")
                 if s.webhook_crash:
                     webhook.send("Crash breaker", f"{d.account.name} crashed too many times - auto-relaunch paused for {mins} min.", webhook.RED)
             time.sleep(max(1, s.launch_delay_sec))
 
 
 def _tail(path, n: int = 4000) -> str:
+    """The last lines of this launch only: the file keeps earlier ones, whose error may be fixed by now."""
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
             size = f.tell()
             f.seek(max(0, size - n))
             lines = [l for l in f.read().decode(errors="replace").splitlines() if l.strip()]
-            return " | ".join(lines[-6:])
+            start = max((k + 1 for k, l in enumerate(lines) if l.startswith("=====") and l.endswith("launch =====")),
+                        default=0)
+            return " | ".join(lines[start:][-6:])
     except OSError:
         return ""

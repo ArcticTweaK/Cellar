@@ -12,6 +12,7 @@ Not listed here? Ask on [Discord](https://discord.gg/GyTB3wsnPK) or open an
 | [C1](#c1) | pasta could not connect an account to the internet | Fedora | 1.2.0 |
 | [C2](#c2) | Sober keeps asking for a permission (*Permission Update Required*) | CachyOS | 1.3.2 |
 | [C3](#c3) | Ubuntu blocks running several accounts at once | Ubuntu 23.10+ | needs a setting (below) |
+| [C4](#c4) | Flatpak can't find Sober for Cellar's accounts | CachyOS | 1.3.5 |
 
 ---
 
@@ -97,3 +98,30 @@ Don't want to change it? Turn off **Multi-instance** in Cellar's Settings to lau
 Tested on Ubuntu 24.04.5: before the fix Cellar's System check names C3; after these two commands each account's
 sandbox starts, and inside it Sober's Flatpak resolves and reaches roblox.com. The fix stays after a restart, and
 the undo brings the block (and C3) back.
+
+---
+
+<a id="c4"></a>
+## C4 - Flatpak can't find Sober for Cellar's accounts
+
+**What you see:** Sober is installed and works by itself, but accounts launched from Cellar close right away, and the
+log says *Sober exited right away (code 1). Last output: … app/org.vinegarhq.Sober/x86_64/master not installed*
+(the words around the name are in your system's language).
+
+**Why:** Sober was installed for your user only (`flatpak install --user`). Each account runs from its own folder, and
+before Cellar 1.3.5 Flatpak looked for Sober in that folder instead of yours.
+
+**Fix:** update Cellar to **1.3.5 or newer**. You don't need to reinstall Sober.
+
+**Can't update, or still happening?** Install Sober for the whole system too, and keep the one you have:
+
+```sh
+flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --system flathub org.vinegarhq.Sober
+```
+
+Still not working after that? Send the log line and the output of this command, in an issue or on Discord:
+
+```sh
+flatpak list --app --columns=application,installation
+```

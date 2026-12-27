@@ -41,6 +41,11 @@ KNOWN = (
     # runners, 2026-12-07)
     Problem("C3", "Ubuntu blocks running several accounts at once (user namespaces)",
             (r"write failed /proc/self/uid_map",)),
+    # `flatpak install --user`: the accounts' HOME is their profile, so Flatpak did not see it (fixed in 1.3.5). The
+    # words around the name are translated ("não instalado" in the report), the name is not; Flatpak only falls
+    # back to "master" when it found no installed branch.
+    Problem("C4", "Flatpak can't find Sober for Cellar's accounts",
+            (r"app/org\.vinegarhq\.Sober/[^/\s]+/master\b",)),
 )
 
 

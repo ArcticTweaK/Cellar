@@ -50,6 +50,47 @@ class KeepsTheMacro(unittest.TestCase):
         self.assertEqual(relaunch.call_args[0][3], "Berries")
 
 
+class CrashBreaker(unittest.TestCase):
+    """Default limits: 3 relaunches within 3 minutes, then a 10 minute pause."""
+
+    def relaunches(self, every_s, got_in, n=8):
+        """How many of n clients in a row, each lost every_s after its launch, the watcher relaunches."""
+        L, a, now, log = launcher.Launcher(), Account(username="alt1", cookie="c"), [1e9], []
+
+        def add():
+            L.instances.append(Instance(account=a, tracker=1, started=now[0], place_id=5 if got_in else 0,
+                                        out_since=0.0 if got_in else now[0]))
+        with mock.patch.object(L, "is_alive", lambda *a: False), \
+                mock.patch.object(launcher.sober, "scan", lambda: []), \
+                mock.patch.object(launcher.api, "internet_ok", lambda: True), \
+                mock.patch.object(launcher.time, "sleep", lambda s: None), \
+                mock.patch.object(launcher.time, "time", lambda: now[0]), \
+                mock.patch.object(store.settings, "auto_relaunch", True), \
+                mock.patch.object(store.settings, "watcher_use_presence", False), \
+                mock.patch.object(store.settings, "low_ram_close_mb", 0), \
+                mock.patch.object(store.settings, "crash_breaker", True), \
+                mock.patch.object(store.settings, "crash_breaker_max", 3), \
+                mock.patch.object(store.settings, "crash_breaker_window_min", 3), \
+                mock.patch.object(store.settings, "crash_breaker_cooldown_min", 10), \
+                mock.patch.object(store.settings, "webhook_crash", False), \
+                mock.patch.object(store.settings, "webhook_relaunch", False), \
+                mock.patch.object(L, "launch", side_effect=lambda *a: add() or True) as launch:
+            add()
+            for _ in range(n):
+                now[0] += every_s
+                L.watcher_tick(log.append, lambda: None)
+            return launch.call_count
+
+    def test_never_getting_into_a_game_stops_after_three(self):
+        self.assertEqual(self.relaunches(200, got_in=False), 3)       # slower than the 3 minute window
+
+    def test_quick_crashes_still_stop_after_three(self):
+        self.assertEqual(self.relaunches(30, got_in=True), 3)
+
+    def test_a_farm_that_crashes_now_and_then_is_always_brought_back(self):
+        self.assertEqual(self.relaunches(3600, got_in=True), 8)
+
+
 class MacroOnlyOnceInAGame(unittest.TestCase):
     """A macro (Macro at launch / kept after a rejoin) starts only on a client whose Roblox log says it joined."""
 

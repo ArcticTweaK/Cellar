@@ -634,7 +634,10 @@ def build_command(uri: str, a: Account, isolated: bool,
         # HOME / XDG_RUNTIME_DIR only for what runs inside: systemd-run itself needs the real
         # runtime dir to find the systemd user manager.
         rt = runtime_dir_for(a)
-        inner = [f"HOME={profile_home(a)}", f"XDG_RUNTIME_DIR={rt}"]
+        # Flatpak looks for `flatpak install --user` apps under HOME too: with the profile as HOME a Sober installed that
+        # way was "app/org.vinegarhq.Sober/x86_64/master not installed" (user report on CachyOS, 2026-12-26; reproduced).
+        user_dir = env.get("FLATPAK_USER_DIR") or paths.DATA_HOME / "flatpak"
+        inner = [f"HOME={profile_home(a)}", f"XDG_RUNTIME_DIR={rt}", f"FLATPAK_USER_DIR={user_dir}"]
         argv = [which("env") or "env", *inner,
                 which("sh") or "sh", "-c", NETNS_SCRIPT, "cellar-netns", str(rt / ".netns-ready"),
                 str(os.getuid()), str(os.getgid()), which("unshare") or "unshare", which("pasta") or "pasta",

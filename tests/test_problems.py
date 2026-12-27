@@ -20,12 +20,15 @@ DOC = Path(__file__).resolve().parent.parent / "docs" / "PROBLEMS.md"
 C1_OUT = ("===== 2026-12-07 00:10:09 launch =====\n"
           "cellar-netns: pasta could not connect the network namespace: netns dir open: Permission denied, exiting")
 C3_OUT = "unshare: write failed /proc/self/uid_map: Operation not permitted"
+C4_OUT = "erro: app/org.vinegarhq.Sober/x86_64/master não instalado"      # user report, 2026-12-26
 
 
 class Match(unittest.TestCase):
     def test_reported_outputs_name_their_problem(self):
         self.assertEqual(problems.match(C1_OUT).code, "C1")
         self.assertEqual(problems.match(C3_OUT).code, "C3")
+        self.assertEqual(problems.match(C4_OUT).code, "C4")
+        self.assertEqual(problems.match("error: app/org.vinegarhq.Sober/x86_64/master not installed").code, "C4")
 
     def test_the_first_error_is_the_cause(self):
         # real Ubuntu 24.04 output (2026-12-13): unshare fails, then pasta has no namespace to join - this is C3
@@ -68,6 +71,15 @@ class FailedLaunch(unittest.TestCase):
         self.assertEqual(seen, [("C3", self.a)])
         self.assertIn("known problem C3", log[-1])
         self.assertIn(problems.DOC + "#c3", log[-1])
+
+    def test_an_earlier_launchs_error_is_not_blamed(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "sober-output.log"
+            f.write_text(f"\n===== 2026-12-26 19:25:19 launch =====\n{C4_OUT}\n"
+                         "\n===== 2026-12-26 19:27:13 launch =====\nfirst\nsecond\n", encoding="utf-8")
+            self.assertEqual(launcher._tail(f), "first | second")
+            f.write_text("no header\n")
+            self.assertEqual(launcher._tail(f), "no header")
 
     def test_an_unknown_exit_is_reported_as_before(self):
         seen, log = [], []
